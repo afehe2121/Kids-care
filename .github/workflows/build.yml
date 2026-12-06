@@ -34,10 +34,6 @@ jobs:
           gh release create latest kids-mission.apk -t "Latest test build" -n "Auto-built from main"
   web:
     runs-on: ubuntu-latest
-    concurrency: {group: pages, cancel-in-progress: false}
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -48,7 +44,11 @@ jobs:
           flutter create . --platforms=web --org com.ahmed --project-name kids_mission
           flutter pub get
           flutter build web --release --base-href /Kids-care/
-      - uses: actions/upload-pages-artifact@v3
-        with: {path: app/build/web}
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      - name: Publish to gh-pages branch
+        run: |
+          cd app/build/web
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.email "bot@kids" && git config user.name "kids-bot"
+          git add -A && git commit -qm "web build ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
