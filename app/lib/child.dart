@@ -112,7 +112,7 @@ class _ChildHomeState extends State<ChildHome> {
           final doneCount = tasks.where((t) => t['status'] == 'done').length;
           final ratio = tasks.isEmpty ? 0.0 : doneCount / tasks.length;
           return Scaffold(
-            appBar: AppBar(title: Text('أهلاً ${ch['name']}'), actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: () => setState(() {})), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
+            appBar: AppBar(title: Text('أهلاً ${ch['name']}'), actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _reload), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
             floatingActionButton: FloatingActionButton.extended(onPressed: () => _suggest(ch['id']), icon: const Icon(Icons.lightbulb), label: Text('اقترح ${w['task']}')),
             body: ListView(padding: const EdgeInsets.all(12), children: [
               if (_due != null) Card(color: Colors.amber.shade200, child: ListTile(leading: const Icon(Icons.alarm), title: Text(_due!))),
