@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'exercises.dart';
+import 'moves.dart';
+import 'moves_view.dart';
 
 /// Two-frame looping animation of an exercise.
 class ExerciseAnim extends StatefulWidget {
@@ -45,7 +47,7 @@ class ExerciseLibrary extends StatelessWidget {
   const ExerciseLibrary({super.key, this.pick = false});
   @override
   Widget build(BuildContext context) {
-    final groups = <String>{for (final e in exercises) e.group}.toList();
+    final groups = <String>{for (final e in exercises) e.group, for (final m in moves) m.group}.toList();
     return DefaultTabController(
         length: groups.length,
         child: Scaffold(
@@ -55,6 +57,17 @@ class ExerciseLibrary extends StatelessWidget {
                 child: TabBarView(children: [
               for (final g in groups)
                 ListView(children: [
+                  if (g.contains('مع شخص كبير')) const Padding(padding: EdgeInsets.all(10), child: Text('تنبيه: تمارين الجمباز تتعمل على سطح ناعم ومع شخص كبير قريب.', style: TextStyle(color: Colors.red))),
+                  for (final m in moves.where((x) => x.group == g))
+                    ListTile(
+                      leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 56, height: 56, child: MoveAnim(m, size: 56))),
+                      title: Text(m.ar),
+                      subtitle: Text('${m.minutes} دقيقة • ${m.points} نقطة'),
+                      onTap: () async {
+                        final r = await showModalBottomSheet<List<Object>>(context: context, isScrollControlled: true, builder: (c) => _MoveDetail(m, pick));
+                        if (r != null && context.mounted) Navigator.pop(context, r);
+                      },
+                    ),
                   for (final e in exercises.where((x) => x.group == g))
                     ListTile(
                       leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 56, height: 56, child: Image.network(e.img(0), fit: BoxFit.cover, errorBuilder: (c, x, s) => const Icon(Icons.fitness_center)))),
@@ -67,7 +80,7 @@ class ExerciseLibrary extends StatelessWidget {
                     )
                 ])
             ])),
-            const Padding(padding: EdgeInsets.all(6), child: Text('المصدر: free-exercise-db (ملكية عامة). مع تمارين الرياضة اطلب وجود شخص كبير قريب.', style: TextStyle(fontSize: 11, color: Colors.grey))),
+            const Padding(padding: EdgeInsets.all(6), child: Text('المصدر: صور free-exercise-db (ملكية عامة) ورسومات التطبيق نفسه لكرة القدم والجمباز. مع تمارين الرياضة اطلب وجود شخص كبير قريب.', style: TextStyle(fontSize: 11, color: Colors.grey))),
           ]),
         ));
   }
@@ -89,5 +102,25 @@ class _Detail extends StatelessWidget {
             for (var i = 0; i < e.steps.length; i++) Align(alignment: Alignment.centerRight, child: Text('${i + 1}. ${e.steps[i]}', style: const TextStyle(fontSize: 16))),
             const SizedBox(height: 12),
             if (pick) FilledButton.icon(onPressed: () => Navigator.pop(context, <Object>[e.ar, 'sport', e.minutes, e.points]), icon: const Icon(Icons.add_task), label: const Text('اضافة كمهمة')),
+          ])));
+}
+
+class _MoveDetail extends StatelessWidget {
+  final Move m;
+  final bool pick;
+  const _MoveDetail(this.m, this.pick);
+  @override
+  Widget build(BuildContext context) => SafeArea(
+      child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(m.ar, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            MoveAnim(m, size: 260),
+            if (m.adult) const Padding(padding: EdgeInsets.only(top: 8), child: Text('مع شخص كبير قريب وعلى سطح ناعم', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold))),
+            const SizedBox(height: 8),
+            for (var i = 0; i < m.steps.length; i++) Align(alignment: Alignment.centerRight, child: Text('${i + 1}. ${m.steps[i]}', style: const TextStyle(fontSize: 16))),
+            const SizedBox(height: 12),
+            if (pick) FilledButton.icon(onPressed: () => Navigator.pop(context, <Object>[m.ar, 'sport', m.minutes, m.points]), icon: const Icon(Icons.add_task), label: const Text('اضافة كمهمة')),
           ])));
 }
