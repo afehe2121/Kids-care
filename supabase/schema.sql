@@ -140,3 +140,8 @@ create trigger prayer_award after insert on prayer_log for each row execute func
 
 revoke all on function create_family(text), create_child_invite(uuid), redeem_child_code(text) from public, anon;
 grant execute on function create_family(text), create_child_invite(uuid), redeem_child_code(text) to authenticated;
+
+-- Supabase Data API: explicit grants (RLS above does the real filtering). anon gets nothing.
+grant usage on schema public to authenticated;
+grant select,insert,update,delete on all tables in schema public to authenticated;
+revoke all on all tables in schema public from anon;
