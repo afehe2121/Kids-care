@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'main.dart';
+import 'prayer.dart';
+import 'library.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -85,26 +87,65 @@ class _ChildDetailState extends State<ChildDetail> {
   String get id => widget.child['id'];
 
   Future<void> _addTask() async {
-    final title = TextEditingController(), pts = TextEditingController(text: '10'), mins = TextEditingController();
-    String kind = 'study';
+    final title = TextEditingController(), pts = TextEditingController(text: '10'), mins = TextEditingController(), n = TextEditingController(text: '1');
+    String kind = 'study', rep = 'once';
+    TimeOfDay from = const TimeOfDay(hour: 8, minute: 0), to = const TimeOfDay(hour: 20, minute: 0);
+    String fmt(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
     final ok = await showDialog<bool>(
         context: context,
         builder: (c) => StatefulBuilder(
             builder: (c, set) => AlertDialog(
                   title: const Text('مهمة جديدة'),
-                  content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    OutlinedButton.icon(
+                        icon: const Icon(Icons.library_books),
+                        label: const Text('اختر من مكتبة الأنشطة'),
+                        onPressed: () async {
+                          final pick = await pickFromLibrary(c);
+                          if (pick != null) set(() { title.text = pick[0] as String; kind = pick[1] as String; mins.text = '${pick[2]}'; pts.text = '${pick[3]}'; });
+                        }),
                     TextField(controller: title, decoration: const InputDecoration(labelText: 'العنوان')),
                     DropdownButton<String>(value: kind, isExpanded: true, items: [for (final e in kinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => kind = v!)),
+                    DropdownButton<String>(value: rep, isExpanded: true, items: const [
+                      DropdownMenuItem(value: 'once', child: Text('مرة واحدة')),
+                      DropdownMenuItem(value: 'perday', child: Text('عدد مرات في اليوم')),
+                      DropdownMenuItem(value: 'days', child: Text('كل عدد أيام')),
+                      DropdownMenuItem(value: 'hours', child: Text('كل عدد ساعات')),
+                      DropdownMenuItem(value: 'minutes', child: Text('كل عدد دقائق (٥ على الأقل)')),
+                    ], onChanged: (v) => set(() => rep = v!)),
+                    if (rep != 'once') TextField(controller: n, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: rep == 'perday' ? 'كام مرة في اليوم' : rep == 'days' ? 'كل كام يوم' : rep == 'hours' ? 'كل كام ساعة' : 'كل كام دقيقة')),
+                    if (rep == 'perday' || rep == 'hours' || rep == 'minutes') Row(children: [
+                      Expanded(child: TextButton(onPressed: () async { final t = await showTimePicker(context: c, initialTime: from); if (t != null) set(() => from = t); }, child: Text('من ${from.format(c)}'))),
+                      Expanded(child: TextButton(onPressed: () async { final t = await showTimePicker(context: c, initialTime: to); if (t != null) set(() => to = t); }, child: Text('إلى ${to.format(c)}'))),
+                    ]),
+                    if (rep == 'days') Row(children: [Expanded(child: TextButton(onPressed: () async { final t = await showTimePicker(context: c, initialTime: from); if (t != null) set(() => from = t); }, child: Text('الساعة ${from.format(c)}')))]),
                     TextField(controller: mins, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المدة بالدقائق (اختياري)')),
-                    TextField(controller: pts, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'النقاط')),
-                  ]),
+                    TextField(controller: pts, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: rep == 'once' ? 'النقاط' : 'النقاط لكل مرة (الحد اليومي ١٠٠)')),
+                  ])),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
                     FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حفظ')),
                   ],
                 )));
     if (ok != true || title.text.trim().isEmpty) return;
-    await sb().from('tasks').insert({'child_id': id, 'title': title.text.trim(), 'kind': kind, 'minutes': int.tryParse(mins.text), 'points': int.tryParse(pts.text) ?? 10, 'created_by': sb().auth.currentUser!.id});
+    try {
+      final uid = sb().auth.currentUser!.id;
+      final p = int.tryParse(pts.text) ?? 10, m = int.tryParse(mins.text), k = (int.tryParse(n.text) ?? 1).clamp(1, 365);
+      if (rep == 'once') {
+        await sb().from('tasks').insert({'child_id': id, 'title': title.text.trim(), 'kind': kind, 'minutes': m, 'points': p, 'created_by': uid});
+      } else {
+        await sb().from('task_templates').insert({
+          'child_id': id, 'title': title.text.trim(), 'kind': kind, 'minutes': m, 'points': p.clamp(0, 50), 'created_by': uid,
+          'unit': rep == 'hours' ? 'hour' : rep == 'minutes' ? 'minute' : 'day',
+          'every_n': rep == 'perday' ? 1 : (rep == 'minutes' ? k.clamp(5, 365) : k),
+          'times_per_day': rep == 'perday' ? k.clamp(1, 24) : 1,
+          'window_start': fmt(from), 'window_end': fmt(to),
+        });
+        await sb().rpc('materialize_tasks', params: {'cid': id});
+      }
+    } catch (e) {
+      if (mounted) toast(context, 'حصل خطأ: $e');
+    }
     setState(() {});
   }
 
@@ -123,16 +164,51 @@ class _ChildDetailState extends State<ChildDetail> {
         appBar: AppBar(title: Text(widget.child['name']), actions: [IconButton(tooltip: 'كود دخول الطفل', icon: const Icon(Icons.qr_code), onPressed: _code)]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addTask, icon: const Icon(Icons.add_task), label: const Text('مهمة')),
         body: FutureBuilder<List<List<dynamic>>>(
-          future: Future.wait([
-            sb().from('tasks').select().eq('child_id', id).order('created_at', ascending: false),
+          future: () async {
+            await sb().rpc('materialize_tasks', params: {'cid': id});
+            final now = DateTime.now();
+            final start = DateTime(now.year, now.month, now.day).toUtc().toIso8601String(), end = DateTime(now.year, now.month, now.day + 1).toUtc().toIso8601String();
+            return Future.wait([
+            sb().from('tasks').select().eq('child_id', id).or('starts_at.is.null,and(starts_at.gte.$start,starts_at.lt.$end)').order('starts_at', ascending: true, nullsFirst: true),
             sb().from('prayer_log').select().eq('child_id', id).eq('day', DateTime.now().toIso8601String().substring(0, 10)),
-            sb().from('children').select('fuel').eq('id', id),
-          ]),
+            sb().from('children').select('fuel,city').eq('id', id),
+            sb().from('task_templates').select().eq('child_id', id).order('created_at'),
+            sb().from('point_ledger').select('delta,created_at').eq('child_id', id).gte('created_at', DateTime.now().subtract(const Duration(days: 7)).toUtc().toIso8601String()),
+            sb().from('prayer_log').select('day').eq('child_id', id).gte('day', DateTime.now().subtract(const Duration(days: 6)).toIso8601String().substring(0, 10)),
+          ]);
+          }(),
           builder: (c, s) {
             if (s.hasError) return Center(child: Text('${s.error}'));
             if (!s.hasData) return const Center(child: CircularProgressIndicator());
-            final tasks = s.data![0], pr = s.data![1].map((e) => e['prayer']).toSet(), fuel = s.data![2].first['fuel'];
+            final tasks = s.data![0], pr = s.data![1].map((e) => e['prayer']).toSet(), fuel = s.data![2].first['fuel'], city = s.data![2].first['city'] as String, tpls = s.data![3], week = s.data![4], weekPrayers = s.data![5];
+            final weekPts = week.fold<int>(0, (a, e) => a + (e['delta'] as int)), doneToday = tasks.where((t) => t['status'] == 'done').length;
+            final times = todayPrayerTimes(city);
             return ListView(padding: const EdgeInsets.all(12), children: [
+              Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('ملخص الأسبوع', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Text('نقاط آخر ٧ أيام: $weekPts • صلوات آخر ٧ أيام: ${weekPrayers.length} من ٣٥ • مهام اليوم: $doneToday من ${tasks.length}'),
+                const SizedBox(height: 4),
+                Text(weekPrayers.length >= 28 ? 'ممتاز، الالتزام بالصلاة عالي. شجعه بكلمة طيبة.' : weekPrayers.length >= 14 ? 'جيد. جرب تصلوا سوا في وقت ثابت، التكرار مع القدوة أنفع من التذكير.' : 'ابدأ بصلاة واحدة ثابتة (مثلاً المغرب) واحتفلوا بها، الأفضل خطوة صغيرة منتظمة.'),
+              ]))),
+              Card(child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+                const Text('مدينة مواقيت الصلاة: '),
+                DropdownButton<String>(value: cities.containsKey(city) ? city : 'jeddah', items: [for (final e in cities.entries) DropdownMenuItem(value: e.key, child: Text(e.value[0] as String))], onChanged: (v) async { await sb().from('children').update({'city': v}).eq('id', id); setState(() {}); }),
+              ]))),
+              Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(prayers.entries.map((e) => '${e.value} ${hm(times[e.key]!)}').join('  •  '), style: const TextStyle(fontSize: 13)))),
+              if (tpls.isNotEmpty) ...[
+                const Padding(padding: EdgeInsets.all(8), child: Text('المهام المتكررة', style: TextStyle(fontWeight: FontWeight.bold))),
+                for (final t in tpls)
+                  ListTile(
+                    leading: Icon(Icons.repeat, color: t['active'] == true ? null : Colors.grey),
+                    title: Text(t['title']),
+                    subtitle: Text(repeatText(t)),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Switch(value: t['active'] == true, onChanged: (v) async { await sb().from('task_templates').update({'active': v}).eq('id', t['id']); setState(() {}); }),
+                      IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { await sb().from('task_templates').delete().eq('id', t['id']); setState(() {}); }),
+                    ]),
+                  ),
+              ],
               Card(child: ListTile(title: Text('النقاط: $fuel'), subtitle: Text('صلوات اليوم: ${pr.length} من 5 (${[for (final p in prayers.entries) if (pr.contains(p.key)) p.value].join('، ')})'))),
               const Padding(padding: EdgeInsets.all(8), child: Text('المهام', style: TextStyle(fontWeight: FontWeight.bold))),
               if (tasks.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('مفيش مهام لسه')),
@@ -150,3 +226,31 @@ class _ChildDetailState extends State<ChildDetail> {
         ),
       );
 }
+
+String repeatText(Map t) {
+  final n = t['every_n'], u = t['unit'], k = t['times_per_day'];
+  final w = '${(t['window_start'] as String).substring(0, 5)}–${(t['window_end'] as String).substring(0, 5)}';
+  if (u == 'minute') return 'كل $n دقيقة ($w)';
+  if (u == 'hour') return 'كل $n ساعة ($w)';
+  if (n == 1) return k == 1 ? 'يومياً الساعة ${(t['window_start'] as String).substring(0, 5)}' : '$k مرات في اليوم ($w)';
+  return 'كل $n أيام';
+}
+
+Future<List<Object>?> pickFromLibrary(BuildContext context) => showModalBottomSheet<List<Object>>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => DefaultTabController(
+        length: library.length,
+        child: SizedBox(
+            height: MediaQuery.of(c).size.height * 0.75,
+            child: Column(children: [
+              TabBar(isScrollable: true, tabs: [for (final k in library.keys) Tab(text: k)]),
+              Expanded(
+                  child: TabBarView(children: [
+                for (final items in library.values)
+                  ListView(children: [
+                    for (final it in items)
+                      ListTile(title: Text(it[0] as String), subtitle: Text('${it[2]} دقيقة • ${it[3]} نقطة'), onTap: () => Navigator.pop(c, it)),
+                  ])
+              ])),
+            ]))));

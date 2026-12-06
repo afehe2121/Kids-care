@@ -147,3 +147,103 @@ grant execute on function create_family(text), create_child_invite(uuid), redeem
 grant usage on schema public to authenticated;
 grant select,insert,update,delete on all tables in schema public to authenticated;
 revoke all on all tables in schema public from anon;
+
+-- ===== v2.1: city for prayer times, focus sessions =====
+alter table children add column if not exists city text not null default 'jeddah';
+create table if not exists focus_log (id uuid primary key default gen_random_uuid(), child_id uuid not null references children(id) on delete cascade, minutes int not null check (minutes between 1 and 90), created_at timestamptz default now());
+alter table focus_log enable row level security;
+create policy fl_sel on focus_log for select using (child_access(child_id) is not null);
+-- child completes a focus session: 1 point per 5 minutes, max 3 sessions per day, awarded by the server
+create or replace function complete_focus(m int) returns int language plpgsql security definer set search_path=public as $$
+declare cid uuid; pts int; n int;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child device'; end if;
+  select count(*) into n from focus_log where child_id=cid and created_at::date=current_date;
+  if n>=3 then return 0; end if;
+  m := least(greatest(m,1),90); pts := m/5;
+  insert into focus_log(child_id,minutes) values(cid,m);
+  if pts>0 then
+    insert into point_ledger(child_id,delta,reason) values(cid,pts,'focus '||m||' min');
+    update children set fuel=fuel+pts where id=cid;
+  end if;
+  return pts;
+end $$;
+revoke all on function complete_focus(int) from public, anon;
+grant execute on function complete_focus(int) to authenticated;
+grant select,insert,update,delete on all tables in schema public to authenticated;
+
+-- ===== v2.2: recurring tasks =====
+alter table children add column if not exists tz text not null default 'Asia/Riyadh';
+create table if not exists task_templates (
+  id uuid primary key default gen_random_uuid(),
+  child_id uuid not null references children(id) on delete cascade,
+  title text not null, kind text not null default 'other' check (kind in ('study','homework','prayer','sport','chore','other')),
+  minutes int, points int not null default 2 check (points between 0 and 50),
+  unit text not null check (unit in ('day','hour','minute')),
+  every_n int not null default 1 check (every_n between 1 and 365),
+  times_per_day int not null default 1 check (times_per_day between 1 and 24),
+  window_start time not null default '08:00', window_end time not null default '20:00',
+  starts_on date not null default current_date, ends_on date,
+  active boolean not null default true, created_by uuid references auth.users(id), created_at timestamptz default now());
+alter table task_templates enable row level security;
+create policy tt_sel on task_templates for select using (child_access(child_id) is not null);
+create policy tt_ins on task_templates for insert with check (child_access(child_id) in ('full','add'));
+create policy tt_upd on task_templates for update using (child_access(child_id) in ('full','add')) with check (child_access(child_id) in ('full','add'));
+create policy tt_del on task_templates for delete using (child_access(child_id)='full');
+alter table tasks add column if not exists template_id uuid references task_templates(id) on delete cascade;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname='tasks_tpl_slot') then
+    alter table tasks add constraint tasks_tpl_slot unique (template_id, starts_at);
+  end if; end $$;
+
+-- creates the day's occurrences (idempotent). Callable by anyone with access to the child.
+create or replace function materialize_tasks(cid uuid, d date default null) returns int language plpgsql security definer set search_path=public as $$
+declare t task_templates%rowtype; tz text; day date; n int := 0; k int; i int; ts time; step interval; total int; got int;
+begin
+  if child_access(cid) is null then raise exception 'not allowed'; end if;
+  select children.tz into tz from children where id=cid;
+  day := coalesce(d, (now() at time zone tz)::date);
+  for t in select * from task_templates where child_id=cid and active and starts_on<=day and (ends_on is null or ends_on>=day) loop
+    if t.unit='day' then
+      if (day - t.starts_on) % t.every_n <> 0 then continue; end if;
+      for i in 0..t.times_per_day-1 loop
+        if t.times_per_day=1 then ts := t.window_start;
+        else ts := t.window_start + ((t.window_end - t.window_start) * i / (t.times_per_day-1)); end if;
+        insert into tasks(child_id,title,kind,starts_at,minutes,points,status,origin,approved,template_id,created_by)
+        values(cid,t.title,t.kind,((day + ts)::timestamp at time zone tz),t.minutes,t.points,'todo','parent',true,t.id,t.created_by)
+        on conflict (template_id,starts_at) do nothing;
+        get diagnostics got = row_count; n := n + got;
+      end loop;
+    else
+      step := case t.unit when 'hour' then make_interval(hours => t.every_n) else make_interval(mins => greatest(t.every_n,5)) end;
+      ts := t.window_start; total := 0;
+      while ts <= t.window_end and total < 60 loop
+        insert into tasks(child_id,title,kind,starts_at,minutes,points,status,origin,approved,template_id,created_by)
+        values(cid,t.title,t.kind,((day + ts)::timestamp at time zone tz),t.minutes,t.points,'todo','parent',true,t.id,t.created_by)
+        on conflict (template_id,starts_at) do nothing;
+        get diagnostics got = row_count; n := n + got; total := total + 1;
+        if (ts + step) < ts then exit; end if; -- passed midnight
+        ts := ts + step;
+      end loop;
+    end if;
+  end loop;
+  return n;
+end $$;
+revoke all on function materialize_tasks(uuid,date) from public, anon;
+grant execute on function materialize_tasks(uuid,date) to authenticated;
+
+-- daily cap: task points per child per day max 100 (stops "every 5 minutes" from minting points)
+create or replace function tasks_award() returns trigger language plpgsql security definer set search_path=public as $$
+declare n int; earned int;
+begin
+  if old.status<>'done' and new.status='done' and new.approved then
+    select coalesce(sum(delta),0) into earned from point_ledger where child_id=new.child_id and task_id is not null and created_at::date=current_date;
+    if earned + new.points > 100 then return new; end if;
+    insert into point_ledger(child_id,delta,reason,task_id) values(new.child_id,new.points,'task: '||new.title,new.id) on conflict (task_id) do nothing;
+    get diagnostics n = row_count;
+    if n>0 then update children set fuel=fuel+new.points where id=new.child_id; end if;
+  end if;
+  return new;
+end $$;
+grant select,insert,update,delete on all tables in schema public to authenticated;
