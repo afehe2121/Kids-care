@@ -1,0 +1,49 @@
+PASS dadA sees A1,A2 tasks only
+PASS dadB sees only B1 task
+PASS uncle (view A1) sees only A1 task
+PASS unlinked guardian sees no tasks
+PASS unlinked guardian sees no points
+PASS unlinked guardian sees no prayer logs
+PASS unlinked guardian sees no children
+PASS outsider (no user) sees nothing
+PASS childA1 sees only own task
+PASS childB1 cannot see family A points
+PASS dadB sees no family A points/prayer
+PASS dadB cannot see family A members or guardian links
+PASS guardian sees only own member row
+PASS guardian cannot read invites
+PASS dadB cannot insert task for A1
+PASS dadB cannot update A1 tasks
+PASS dadB cannot delete A1 tasks
+PASS unlinked guardian cannot insert task
+PASS unlinked guardian cannot insert points
+PASS unlinked guardian cannot log prayer
+PASS view-only uncle cannot insert task
+PASS view-only uncle cannot update task
+PASS view-only uncle cannot delete task
+PASS view-only uncle cannot add points
+PASS uncle (A1 only) cannot touch sibling A2
+PASS momA (add) can insert task for A1
+PASS momA (add) cannot delete task
+PASS momA (add) cannot add points
+PASS momA cannot create guardian link (grant herself access)
+PASS childA1 cannot insert approved task
+PASS childA1 can propose unapproved task
+PASS childA1 cannot propose for sibling A2
+PASS childA1 cannot add points to self
+PASS childA1 can log own prayer
+PASS childA1 cannot log sibling prayer
+PASS childA1 cannot edit guardians/children
+PASS childB1 cannot write family A
+PASS dadA can write own child task + points
+PASS childA1 can self-approve proposal / raise points via update (column-level check)
+PASS child cannot edit points/title of a task
+PASS child cannot self-approve own suggestion
+PASS child can mark task done
+PASS child cannot mark done a sibling task
+PASS child sees own pending suggestion
+PASS momA can still approve suggestion
+PASS revocation: uncle loses A1 on next request
+PASS revocation: momA loses A2 but keeps A1
+PASS revocation: unlinked child device sees nothing
+{ pass: 47, fail: 0 }

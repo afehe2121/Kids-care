@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'config.dart';
+import 'parent.dart';
+import 'child.dart';
+
+final sb = () => Supabase.instance.client;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
+  runApp(const KidsMissionApp());
+}
+
+class KidsMissionApp extends StatelessWidget {
+  const KidsMissionApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'إدارة الأولاد',
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: ThemeData(colorSchemeSeed: const Color(0xFF1F7A6D), useMaterial3: true),
+        home: const Gate(),
+      );
+}
+
+/// Decides which screen to show: welcome, parent home, or child home.
+class Gate extends StatefulWidget {
+  const Gate({super.key});
+  @override
+  State<Gate> createState() => _GateState();
+}
+
+class _GateState extends State<Gate> {
+  @override
+  Widget build(BuildContext context) => StreamBuilder<AuthState>(
+        stream: sb().auth.onAuthStateChange,
+        builder: (c, _) {
+          final user = sb().auth.currentUser;
+          if (user == null) return const Welcome();
+          return FutureBuilder<String>(
+            future: _role(),
+            builder: (c, s) {
+              if (!s.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+              if (s.data == 'child') return const ChildHome();
+              if (s.data == 'parent') return const ParentHome();
+              return const Welcome(needsSetup: true);
+            },
+          );
+        },
+      );
+
+  Future<String> _role() async {
+    final m = await sb().from('family_members').select('id').limit(1);
+    if ((m as List).isNotEmpty) return 'parent';
+    final l = await sb().from('child_links').select('child_id').limit(1);
+    if ((l as List).isNotEmpty) return 'child';
+    return 'none';
+  }
+}
+
+void toast(BuildContext c, String m) =>
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
+
+class Welcome extends StatefulWidget {
+  final bool needsSetup;
+  const Welcome({super.key, this.needsSetup = false});
+  @override
+  State<Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<Welcome> {
+  final email = TextEditingController(), pass = TextEditingController(), code = TextEditingController();
+  bool busy = false;
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() => busy = true);
+    try {
+      await f();
+    } on AuthException catch (e) {
+      if (mounted) toast(context, e.message);
+    } on PostgrestException catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (e) {
+      if (mounted) toast(context, 'حصل خطأ: $e');
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final signed = sb().auth.currentUser != null;
+    return Scaffold(
+      appBar: AppBar(title: const Text('إدارة الأولاد')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        if (!signed || widget.needsSetup) ...[
+          const Text('أنا ولي أمر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (!signed) ...[
+            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'الإيميل')),
+            TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر (٦ حروف على الأقل)')),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: FilledButton(onPressed: busy ? null : () => _run(() async { await sb().auth.signInWithPassword(email: email.text.trim(), password: pass.text); }), child: const Text('دخول'))),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton(onPressed: busy ? null : () => _run(() async {
+                final r = await sb().auth.signUp(email: email.text.trim(), password: pass.text);
+                if (r.session == null && mounted) toast(context, 'افتح رسالة التأكيد في الإيميل ثم سجل الدخول');
+              }), child: const Text('حساب جديد'))),
+            ]),
+          ] else
+            FilledButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('create_family', params: {'fname': 'عائلتي'}); setState(() {}); }), child: const Text('إنشاء العائلة')),
+          const Divider(height: 40),
+        ],
+        if (!signed || widget.needsSetup) ...[
+          const Text('أنا طفل (معايا كود من بابا)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          TextField(controller: code, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'الكود (٦ أرقام)')),
+          FilledButton.tonal(onPressed: busy ? null : () => _run(() async {
+            if (sb().auth.currentUser == null) await sb().auth.signInAnonymously();
+            await sb().rpc('redeem_child_code', params: {'c': code.text.trim()});
+            setState(() {});
+          }), child: const Text('ادخل')),
+        ],
+        if (signed)
+          TextButton(onPressed: () => sb().auth.signOut(), child: const Text('تسجيل خروج')),
+      ]),
+    );
+  }
+}
