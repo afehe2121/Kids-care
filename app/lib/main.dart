@@ -6,6 +6,8 @@ import 'parent.dart';
 import 'child.dart';
 
 final sb = () => Supabase.instance.client;
+/// Bump to make the Gate re-check the user's role (after creating a family or redeeming a code).
+final refreshGate = ValueNotifier<int>(0);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +42,9 @@ class Gate extends StatefulWidget {
 
 class _GateState extends State<Gate> {
   @override
-  Widget build(BuildContext context) => StreamBuilder<AuthState>(
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+      valueListenable: refreshGate,
+      builder: (c, _, __) => StreamBuilder<AuthState>(
         stream: sb().auth.onAuthStateChange,
         builder: (c, _) {
           final user = sb().auth.currentUser;
@@ -55,7 +59,7 @@ class _GateState extends State<Gate> {
             },
           );
         },
-      );
+      ));
 
   Future<String> _role() async {
     final m = await sb().from('family_members').select('id').limit(1);
@@ -116,7 +120,7 @@ class _WelcomeState extends State<Welcome> {
               }), child: const Text('حساب جديد'))),
             ]),
           ] else
-            FilledButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('create_family', params: {'fname': 'عائلتي'}); setState(() {}); }), child: const Text('إنشاء العائلة')),
+            FilledButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('create_family', params: {'fname': 'عائلتي'}); refreshGate.value++; }), child: const Text('إنشاء العائلة')),
           const Divider(height: 40),
         ],
         if (!signed || widget.needsSetup) ...[
@@ -126,7 +130,7 @@ class _WelcomeState extends State<Welcome> {
           FilledButton.tonal(onPressed: busy ? null : () => _run(() async {
             if (sb().auth.currentUser == null) await sb().auth.signInAnonymously();
             await sb().rpc('redeem_child_code', params: {'c': code.text.trim()});
-            setState(() {});
+            refreshGate.value++;
           }), child: const Text('ادخل')),
         ],
         if (signed)

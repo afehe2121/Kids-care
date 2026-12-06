@@ -82,6 +82,8 @@ create or replace function create_family(fname text) returns uuid language plpgs
 declare f uuid;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
+  select family_id into f from family_members where user_id=auth.uid() and role='owner' limit 1;
+  if f is not null then return f; end if;
   insert into families(name,owner_id) values(fname,auth.uid()) returning id into f;
   insert into family_members(family_id,user_id,role) values(f,auth.uid(),'owner');
   return f;
