@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'main.dart';
 import 'prayer.dart';
 import 'library.dart';
+import 'sport.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -97,6 +98,13 @@ class _ChildDetailState extends State<ChildDetail> {
             builder: (c, set) => AlertDialog(
                   title: const Text('مهمة جديدة'),
                   content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    OutlinedButton.icon(
+                        icon: const Icon(Icons.sports_gymnastics),
+                        label: const Text('تمارين رياضة بالحركة'),
+                        onPressed: () async {
+                          final pick = await openExerciseLibrary(c, pick: true);
+                          if (pick != null) set(() { title.text = pick[0] as String; kind = pick[1] as String; mins.text = '${pick[2]}'; pts.text = '${pick[3]}'; });
+                        }),
                     OutlinedButton.icon(
                         icon: const Icon(Icons.library_books),
                         label: const Text('اختر من مكتبة الأنشطة'),
