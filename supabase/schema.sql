@@ -254,3 +254,24 @@ begin
   return new;
 end $$;
 grant select,insert,update,delete on all tables in schema public to authenticated;
+
+-- ===== v2.3: coding lab progress =====
+create table if not exists code_progress (child_id uuid not null references children(id) on delete cascade, level_id text not null, blocks int, done_at timestamptz default now(), primary key(child_id, level_id));
+alter table code_progress enable row level security;
+create policy cp_sel on code_progress for select using (child_access(child_id) is not null);
+-- child finishes a coding level: points once per level (server caps the amount)
+create or replace function complete_code_level(l text, pts int, nblocks int) returns int language plpgsql security definer set search_path=public as $$
+declare cid uuid; p int;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child device'; end if;
+  p := least(greatest(pts,0),15);
+  insert into code_progress(child_id,level_id,blocks) values(cid,l,nblocks) on conflict do nothing;
+  if not found then return 0; end if;
+  insert into point_ledger(child_id,delta,reason) values(cid,p,'coding '||l);
+  update children set fuel=fuel+p where id=cid;
+  return p;
+end $$;
+revoke all on function complete_code_level(text,int,int) from public, anon;
+grant execute on function complete_code_level(text,int,int) to authenticated;
+grant select,insert,update,delete on all tables in schema public to authenticated;
