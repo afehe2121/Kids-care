@@ -109,11 +109,18 @@ create or replace function redeem_child_code(c text) returns uuid language plpgs
 declare i invites%rowtype;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
+  if exists(select 1 from family_members where user_id=auth.uid()) then raise exception 'هذا حساب ولي أمر، افتح الكود من موبايل الطفل أو سجل خروج'; end if;
   select * into i from invites where code=c and kind='child' for update;
-  if not found or i.used or not i.approved or i.expires_at < now() then raise exception 'invalid or expired code'; end if;
-  if exists(select 1 from family_members where user_id=auth.uid()) then raise exception 'parent accounts cannot link as child'; end if;
-  insert into child_links(user_id,child_id) values(auth.uid(),i.child_id)
-    on conflict (user_id) do update set child_id=excluded.child_id;
+  if not found then raise exception 'الكود غير صحيح'; end if;
+  if i.used then
+    -- same device retrying with its own used code: fine
+    if exists(select 1 from child_links where user_id=auth.uid() and child_id=i.child_id) then return i.child_id; end if;
+    raise exception 'الكود مستخدم قبل كده، اطلب من بابا كود جديد';
+  end if;
+  if i.expires_at < now() or not i.approved then raise exception 'الكود انتهى، اطلب كود جديد'; end if;
+  -- a new code re-links the child to this device (old device loses access)
+  delete from child_links where child_id=i.child_id or user_id=auth.uid();
+  insert into child_links(user_id,child_id) values(auth.uid(),i.child_id);
   update invites set used=true where code=c;
   return i.child_id;
 end $$;
