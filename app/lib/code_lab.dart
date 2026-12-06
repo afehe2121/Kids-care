@@ -46,17 +46,20 @@ class CodeLab extends StatelessWidget {
             final done = (s.data ?? []).map((e) => e['level_id']).toSet();
             return ListView(padding: const EdgeInsets.all(12), children: [
               const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('رتّب بلوكات الأوامر ليمشي الروبوت للنجمة ⭐ . اسحب البلوك من تحت إلى البرنامج.'))),
-              for (var i = 0; i < codeLevels.length; i++)
+              for (var i = 0; i < codeLevels.length; i++) ...[
+                if (i == 0 || codeLevels[i].tier != codeLevels[i - 1].tier)
+                  Padding(padding: const EdgeInsets.fromLTRB(8, 16, 8, 4), child: Text({'beginner': 'مبتدئ: تسلسل الأوامر', 'intermediate': 'متوسط: التكرار 🔁 (عدد بلوكات محدود)', 'expert': 'خبير: تكرار داخل تكرار (ميزانية ضيقة)'}[codeLevels[i].tier]!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
                 ListTile(
-                  leading: CircleAvatar(child: Text('${i + 1}')),
+                  leading: CircleAvatar(child: Text(codeLevels[i].id.substring(1))),
                   title: Text(codeLevels[i].title),
-                  subtitle: Text('مبتدئ • ${codeLevels[i].pts} نقطة'),
+                  subtitle: Text('${codeLevels[i].cap > 0 ? 'حد أقصى ${codeLevels[i].cap} بلوك • ' : ''}${codeLevels[i].pts} نقطة'),
                   trailing: done.contains(codeLevels[i].id) ? const Icon(Icons.check_circle, color: Colors.green) : const Icon(Icons.chevron_left),
                   onTap: () async {
                     await Navigator.push(context, MaterialPageRoute(builder: (_) => LevelScreen(codeLevels[i], child: child)));
                     (c as Element).markNeedsBuild();
                   },
                 ),
+              ],
             ]);
           },
         ),
@@ -103,7 +106,7 @@ class _LevelScreenState extends State<LevelScreen> {
         if (ch == 'G') { gx = c; gy = r; }
       }
     }
-    dir = lv.dir;
+    dir = 'E';
     msg = null;
     running = false;
     timer?.cancel();
@@ -115,6 +118,7 @@ class _LevelScreenState extends State<LevelScreen> {
     _reset();
     final steps = flatten(prog);
     if (steps.isEmpty) { setState(() => msg = 'ضيف بلوكات الأول'); return; }
+    if (lv.cap > 0 && countBlocks(prog) > lv.cap) { setState(() => msg = 'البلوكات أكتر من الحد (${lv.cap}). استخدم 🔁 كرر'); return; }
     var i = 0;
     setState(() => running = true);
     timer = Timer.periodic(const Duration(milliseconds: 450), (t) async {
@@ -217,7 +221,7 @@ class _LevelScreenState extends State<LevelScreen> {
         if (msg != null) Padding(padding: const EdgeInsets.all(8), child: Text(msg!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
         const SizedBox(height: 8),
         const Text('البلوكات', style: TextStyle(fontWeight: FontWeight.bold)),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final t in const ['F', 'L', 'R']) _chip(t)]),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final t in (lv.tier == 'beginner' ? const ['F', 'L', 'R'] : const ['F', 'L', 'R', 'REP'])) _chip(t)]),
         const SizedBox(height: 8),
         const Text('برنامجك', style: TextStyle(fontWeight: FontWeight.bold)),
         _slot(prog, root: true),
@@ -229,7 +233,7 @@ class _LevelScreenState extends State<LevelScreen> {
           const SizedBox(width: 8),
           OutlinedButton(onPressed: () => setState(_reset), child: const Text('رجوع للبداية')),
         ]),
-        Padding(padding: const EdgeInsets.only(top: 8), child: Text('عدد البلوكات: ${countBlocks(prog)}', style: const TextStyle(color: Colors.grey))),
+        Padding(padding: const EdgeInsets.only(top: 8), child: Text('عدد البلوكات: ${countBlocks(prog)}${lv.cap > 0 ? ' من ${lv.cap}' : ''}', style: const TextStyle(color: Colors.grey))),
       ]),
     );
   }
