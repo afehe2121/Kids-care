@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+  id-token: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -30,3 +32,22 @@ jobs:
           cp app/build/app/outputs/flutter-apk/app-release.apk kids-mission.apk
           gh release delete latest -y --cleanup-tag || true
           gh release create latest kids-mission.apk -t "Latest test build" -n "Auto-built from main"
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable}
+      - name: Build web
+        working-directory: app
+        run: |
+          flutter create . --platforms=web --org com.ahmed --project-name kids_mission
+          flutter pub get
+          flutter build web --release --base-href /Kids-care/
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: app/build/web}
+      - id: deploy
+        uses: actions/deploy-pages@v4
