@@ -72,6 +72,7 @@ class _TopicState extends State<_Topic> {
     final pts = (score * 10 / qs.length).round();
     String m = 'نتيجتك $score من ${qs.length}';
     if (score >= (qs.length * 0.7).ceil() && widget.child != null) {
+      try { await sb().rpc('complete_activity', params: {'a': 'learn'}); } catch (_) {}
       try {
         final p = await sb().rpc('complete_code_level', params: {'l': 'learn_${widget.id}', 'pts': pts, 'nblocks': score});
         m += p == 0 ? ' (خدت نقاط الموضوع ده قبل كده)' : ' وكسبت $p نقطة 🎉';

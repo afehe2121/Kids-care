@@ -29,7 +29,7 @@ const packs = <String, Map<String, dynamic>>{
     ['شرب ٥ كوبايات ماية', 'other', null, 2, '17:00', '21:00'],
     ['أكل فاكهة أو خضار', 'other', null, 2, '17:00', '21:00'],
     ['شاشة ساعة واحدة بس', 'other', null, 2, '19:00', '22:00'],
-    ['حركة أو لعب رياضة', 'sport', 20, 3, '16:00', '20:00'],
+    ['حركة أو لعب رياضة', 'sport', 20, 3, '16:00', '20:00', 'exercise'],
   ]},
   'chores': {'name': 'أبطال المنزل 🏠', 'items': [
     ['أساعد في تجهيز السفرة', 'chore', 10, 2, '12:00', '14:00'],
@@ -40,7 +40,7 @@ const packs = <String, Map<String, dynamic>>{
   'study': {'name': 'خطوات المذاكرة 📚', 'items': [
     ['أجهز مكان المذاكرة', 'study', 5, 2, '16:00', '17:00'],
     ['المادة الأولى (مذاكرة أو واجب)', 'homework', 15, 4, '16:00', '18:00'],
-    ['استراحة حركة', 'sport', 5, 1, '16:00', '18:30'],
+    ['استراحة حركة', 'sport', 5, 1, '16:00', '18:30', 'exercise'],
     ['المادة الثانية', 'homework', 15, 4, '16:00', '19:00'],
     ['مراجعة سريعة', 'study', 10, 3, '17:00', '20:00'],
   ]},
@@ -64,7 +64,7 @@ class RoutinePacks extends StatelessWidget {
       final existing = ((await sb().from('task_templates').select('title').eq('child_id', childId)) as List).map((e) => e['title']).toSet();
       final rows = [
         for (final it in p['items'] as List)
-          if (!existing.contains(it[0])) {'child_id': childId, 'title': it[0], 'kind': it[1], 'minutes': it[2], 'points': it[3], 'unit': 'day', 'every_n': 1, 'times_per_day': 1, 'window_start': '${it[4]}:00', 'window_end': '${it[5]}:00', 'created_by': me}
+          if (!existing.contains(it[0])) {'child_id': childId, 'title': it[0], 'kind': it[1], 'minutes': it[2], 'points': it[3], 'unit': 'day', 'every_n': 1, 'times_per_day': 1, 'window_start': '${it[4]}:00', 'window_end': '${it[5]}:00', 'created_by': me, 'activity': it.length > 6 ? it[6] : null}
       ];
       if (rows.isNotEmpty) await sb().from('task_templates').insert(rows);
       if (c.mounted) toast(c, rows.isEmpty ? 'الحزمة دي مضافة قبل كده' : 'اتضافت ${rows.length} مهمة يومية');

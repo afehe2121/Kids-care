@@ -302,3 +302,54 @@ end $$;
 revoke all on function add_watch(date,int) from public, anon;
 grant execute on function add_watch(date,int) to authenticated;
 grant select,insert,update,delete on all tables in schema public to authenticated;
+
+-- v2.5 tasks linked to in-app activities are completed automatically
+alter table tasks add column if not exists activity text check (activity in ('exercise','learn','code','focus','video'));
+alter table task_templates add column if not exists activity text check (activity in ('exercise','learn','code','focus','video'));
+create or replace function materialize_tasks(cid uuid, d date default null) returns int language plpgsql security definer set search_path=public as $$
+declare t task_templates%rowtype; tz text; day date; n int := 0; k int; i int; ts time; step interval; total int; got int;
+begin
+  if child_access(cid) is null then raise exception 'not allowed'; end if;
+  select children.tz into tz from children where id=cid;
+  day := coalesce(d, (now() at time zone tz)::date);
+  for t in select * from task_templates where child_id=cid and active and starts_on<=day and (ends_on is null or ends_on>=day) loop
+    if t.unit='day' then
+      if (day - t.starts_on) % t.every_n <> 0 then continue; end if;
+      for i in 0..t.times_per_day-1 loop
+        if t.times_per_day=1 then ts := t.window_start;
+        else ts := t.window_start + ((t.window_end - t.window_start) * i / (t.times_per_day-1)); end if;
+        insert into tasks(activity,child_id,title,kind,starts_at,minutes,points,status,origin,approved,template_id,created_by)
+        values(t.activity,cid,t.title,t.kind,((day + ts)::timestamp at time zone tz),t.minutes,t.points,'todo','parent',true,t.id,t.created_by)
+        on conflict (template_id,starts_at) do nothing;
+        get diagnostics got = row_count; n := n + got;
+      end loop;
+    else
+      step := case t.unit when 'hour' then make_interval(hours => t.every_n) else make_interval(mins => greatest(t.every_n,5)) end;
+      ts := t.window_start; total := 0;
+      while ts <= t.window_end and total < 60 loop
+        insert into tasks(activity,child_id,title,kind,starts_at,minutes,points,status,origin,approved,template_id,created_by)
+        values(t.activity,cid,t.title,t.kind,((day + ts)::timestamp at time zone tz),t.minutes,t.points,'todo','parent',true,t.id,t.created_by)
+        on conflict (template_id,starts_at) do nothing;
+        get diagnostics got = row_count; n := n + got; total := total + 1;
+        if (ts + step) < ts then exit; end if; -- passed midnight
+        ts := ts + step;
+      end loop;
+    end if;
+  end loop;
+  return n;
+end $$;
+create or replace function complete_activity(a text) returns int language plpgsql security definer set search_path=public as $$
+declare cid uuid; tid uuid; n int := 0;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child device'; end if;
+  select id into tid from tasks where child_id=cid and activity=a and status='todo' and approved
+    and (starts_at is null or (starts_at at time zone (select tz from children where id=cid))::date = (now() at time zone (select tz from children where id=cid))::date)
+    order by starts_at nulls first limit 1;
+  if tid is null then return 0; end if;
+  update tasks set status='done' where id=tid;
+  return 1;
+end $$;
+revoke all on function complete_activity(text) from public, anon;
+grant execute on function complete_activity(text) to authenticated;
+grant select,insert,update,delete on all tables in schema public to authenticated;

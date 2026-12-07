@@ -82,6 +82,7 @@ class _ChildHomeState extends State<ChildHome> {
         setState(() => _left = 0);
         try {
           final p = await sb().rpc('complete_focus', params: {'m': m});
+          try { await sb().rpc('complete_activity', params: {'a': 'focus'}); _reload(); } catch (_) {}
           if (mounted) toast(context, p == 0 ? 'أحسنت! خلصت الجلسة (وصلت للحد اليومي للنقاط)' : 'أحسنت! خلصت جلسة تركيز وكسبت $p نقطة');
         } catch (e) {
           if (mounted) toast(context, '$e');
@@ -119,7 +120,7 @@ class _ChildHomeState extends State<ChildHome> {
           final doneCount = tasks.where((t) => t['status'] == 'done').length;
           final ratio = tasks.isEmpty ? 0.0 : doneCount / tasks.length;
           return Scaffold(
-            appBar: AppBar(title: Text('أهلاً ${ch['name']}'), actions: [IconButton(tooltip: 'جدولي', icon: const Icon(Icons.grid_on), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WeeklyChart(childId: ch['id'])))), IconButton(tooltip: 'كرتون', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChildVideos(child: ch)))), IconButton(tooltip: 'تعلّم', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LearnHub(child: ch)))), IconButton(tooltip: 'برمجة', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CodeLab(child: ch)))), IconButton(tooltip: 'تمارين', icon: const Icon(Icons.sports_gymnastics), onPressed: () => openExerciseLibrary(context)), IconButton(icon: const Icon(Icons.refresh), onPressed: _reload), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
+            appBar: AppBar(title: Text('أهلاً ${ch['name']}'), actions: [IconButton(tooltip: 'جدولي', icon: const Icon(Icons.grid_on), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WeeklyChart(childId: ch['id']))).then((_) => _reload())), IconButton(tooltip: 'كرتون', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChildVideos(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تعلّم', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LearnHub(child: ch))).then((_) => _reload())), IconButton(tooltip: 'برمجة', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CodeLab(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تمارين', icon: const Icon(Icons.sports_gymnastics), onPressed: () => openExerciseLibrary(context).then((_) => _reload())), IconButton(icon: const Icon(Icons.refresh), onPressed: _reload), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
             floatingActionButton: FloatingActionButton.extended(onPressed: () => _suggest(ch['id']), icon: const Icon(Icons.lightbulb), label: Text('اقترح ${w['task']}')),
             body: ListView(padding: const EdgeInsets.all(12), children: [
               if (_due != null) Card(color: Colors.amber.shade200, child: ListTile(leading: const Icon(Icons.alarm), title: Text(_due!))),

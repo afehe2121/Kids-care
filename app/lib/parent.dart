@@ -94,6 +94,7 @@ class _ChildDetailState extends State<ChildDetail> {
   Future<void> _addTask() async {
     final title = TextEditingController(), pts = TextEditingController(text: '10'), mins = TextEditingController(), n = TextEditingController(text: '1');
     String kind = 'study', rep = 'once';
+    String? activity;
     TimeOfDay from = const TimeOfDay(hour: 8, minute: 0), to = const TimeOfDay(hour: 20, minute: 0);
     String fmt(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
     final ok = await showDialog<bool>(
@@ -107,7 +108,7 @@ class _ChildDetailState extends State<ChildDetail> {
                         label: const Text('تمارين رياضة بالحركة'),
                         onPressed: () async {
                           final pick = await openExerciseLibrary(c, pick: true);
-                          if (pick != null) set(() { title.text = pick[0] as String; kind = pick[1] as String; mins.text = '${pick[2]}'; pts.text = '${pick[3]}'; });
+                          if (pick != null) set(() { title.text = pick[0] as String; kind = pick[1] as String; mins.text = '${pick[2]}'; pts.text = '${pick[3]}'; activity = 'exercise'; });
                         }),
                     OutlinedButton.icon(
                         icon: const Icon(Icons.library_books),
@@ -118,6 +119,14 @@ class _ChildDetailState extends State<ChildDetail> {
                         }),
                     TextField(controller: title, decoration: const InputDecoration(labelText: 'العنوان')),
                     DropdownButton<String>(value: kind, isExpanded: true, items: [for (final e in kinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => kind = v!)),
+                    DropdownButton<String?>(value: activity, isExpanded: true, hint: const Text('يتسجل تلقائي لما الطفل يخلص نشاط في التطبيق؟'), items: const [
+                      DropdownMenuItem(value: null, child: Text('لا، مهمة عادية (علامة صح يدوية)')),
+                      DropdownMenuItem(value: 'exercise', child: Text('تلقائي: تمرين رياضة')),
+                      DropdownMenuItem(value: 'learn', child: Text('تلقائي: اختبار تعلّم ناجح')),
+                      DropdownMenuItem(value: 'code', child: Text('تلقائي: مرحلة برمجة')),
+                      DropdownMenuItem(value: 'focus', child: Text('تلقائي: جلسة تركيز')),
+                      DropdownMenuItem(value: 'video', child: Text('تلقائي: مشاهدة فيديو معتمد')),
+                    ], onChanged: (v) => set(() => activity = v)),
                     DropdownButton<String>(value: rep, isExpanded: true, items: const [
                       DropdownMenuItem(value: 'once', child: Text('مرة واحدة')),
                       DropdownMenuItem(value: 'perday', child: Text('عدد مرات في اليوم')),
@@ -144,10 +153,10 @@ class _ChildDetailState extends State<ChildDetail> {
       final uid = sb().auth.currentUser!.id;
       final p = int.tryParse(pts.text) ?? 10, m = int.tryParse(mins.text), k = (int.tryParse(n.text) ?? 1).clamp(1, 365);
       if (rep == 'once') {
-        await sb().from('tasks').insert({'child_id': id, 'title': title.text.trim(), 'kind': kind, 'minutes': m, 'points': p, 'created_by': uid});
+        await sb().from('tasks').insert({'child_id': id, 'title': title.text.trim(), 'kind': kind, 'minutes': m, 'points': p, 'created_by': uid, 'activity': activity});
       } else {
         await sb().from('task_templates').insert({
-          'child_id': id, 'title': title.text.trim(), 'kind': kind, 'minutes': m, 'points': p.clamp(0, 50), 'created_by': uid,
+          'child_id': id, 'title': title.text.trim(), 'kind': kind, 'minutes': m, 'points': p.clamp(0, 50), 'created_by': uid, 'activity': activity,
           'unit': rep == 'hours' ? 'hour' : rep == 'minutes' ? 'minute' : 'day',
           'every_n': rep == 'perday' ? 1 : (rep == 'minutes' ? k.clamp(5, 365) : k),
           'times_per_day': rep == 'perday' ? k.clamp(1, 24) : 1,

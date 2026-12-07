@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'main.dart';
 import 'exercises.dart';
 import 'moves.dart';
 import 'moves_view.dart';
@@ -101,6 +102,7 @@ class _Detail extends StatelessWidget {
             const SizedBox(height: 8),
             for (var i = 0; i < e.steps.length; i++) Align(alignment: Alignment.centerRight, child: Text('${i + 1}. ${e.steps[i]}', style: const TextStyle(fontSize: 16))),
             const SizedBox(height: 12),
+            if (!pick) FilledButton.icon(onPressed: () async { try { final r = await sb().rpc('complete_activity', params: {'a': 'exercise'}); if (context.mounted) { toast(context, r == 1 ? 'برافو! اتسجلت المهمة تلقائي ✅' : 'برافو على التمرين 💪'); Navigator.pop(context); } } catch (_) { if (context.mounted) Navigator.pop(context); } }, icon: const Icon(Icons.check_circle), label: const Text('خلصت التمرين')),
             if (pick) FilledButton.icon(onPressed: () => Navigator.pop(context, <Object>[e.ar, 'sport', e.minutes, e.points]), icon: const Icon(Icons.add_task), label: const Text('اضافة كمهمة')),
           ])));
 }
@@ -121,6 +123,7 @@ class _MoveDetail extends StatelessWidget {
             const SizedBox(height: 8),
             for (var i = 0; i < m.steps.length; i++) Align(alignment: Alignment.centerRight, child: Text('${i + 1}. ${m.steps[i]}', style: const TextStyle(fontSize: 16))),
             const SizedBox(height: 12),
+            if (!pick) FilledButton.icon(onPressed: () async { try { final r = await sb().rpc('complete_activity', params: {'a': 'exercise'}); if (context.mounted) { toast(context, r == 1 ? 'برافو! اتسجلت المهمة تلقائي ✅' : 'برافو على التمرين 💪'); Navigator.pop(context); } } catch (_) { if (context.mounted) Navigator.pop(context); } }, icon: const Icon(Icons.check_circle), label: const Text('خلصت التمرين')),
             if (pick) FilledButton.icon(onPressed: () => Navigator.pop(context, <Object>[m.ar, 'sport', m.minutes, m.points]), icon: const Icon(Icons.add_task), label: const Text('اضافة كمهمة')),
           ])));
 }

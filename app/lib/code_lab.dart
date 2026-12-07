@@ -149,6 +149,7 @@ class _LevelScreenState extends State<LevelScreen> {
     if (widget.child == null) return;
     try {
       final p = await sb().rpc('complete_code_level', params: {'l': lv.id, 'pts': lv.pts, 'nblocks': countBlocks(prog)});
+      try { await sb().rpc('complete_activity', params: {'a': 'code'}); } catch (_) {}
       if (mounted && p is int && p > 0) setState(() => msg = '🎉 برافو! وصلت للنجمة وكسبت $p نقطة');
     } catch (e) {
       if (mounted) toast(context, '$e');

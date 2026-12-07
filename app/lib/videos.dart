@@ -81,7 +81,7 @@ class _PlayerState extends State<_Player> {
     super.initState();
     used = widget.usedStart;
     _sub = ctl.stream.listen((v) {
-      if (v.playerState == PlayerState.ended && mounted) Navigator.pop(context);
+      if (v.playerState == PlayerState.ended && mounted) { try { sb().rpc('complete_activity', params: {'a': 'video'}); } catch (_) {} Navigator.pop(context); }
     });
     _t = Timer.periodic(const Duration(seconds: 1), (_) async {
       if (over) return;
