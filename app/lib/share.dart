@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:receive_sharing_intent/receive_sharing_intent.dart';
+import 'package:flutter/services.dart';
 import 'main.dart';
 import 'videos.dart';
 
@@ -18,12 +18,12 @@ void initShare() {
   }
   if (defaultTargetPlatform != TargetPlatform.android) return;
   try {
-    ReceiveSharingIntent.instance.getInitialMedia().then((l) {
-      for (final f in l) { Future.delayed(const Duration(seconds: 2), () => handleShared(f.path)); }
-      ReceiveSharingIntent.instance.reset();
+    const ch = MethodChannel('kids/share');
+    ch.setMethodCallHandler((call) async {
+      if (call.method == 'shared') handleShared(call.arguments as String);
     });
-    ReceiveSharingIntent.instance.getMediaStream().listen((l) {
-      for (final f in l) { handleShared(f.path); }
+    ch.invokeMethod<String>('initial').then((t) {
+      if (t != null) Future.delayed(const Duration(seconds: 2), () => handleShared(t));
     });
   } catch (e) {
     debugPrint('share init: $e');
