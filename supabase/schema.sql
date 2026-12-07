@@ -275,3 +275,30 @@ end $$;
 revoke all on function complete_code_level(text,int,int) from public, anon;
 grant execute on function complete_code_level(text,int,int) to authenticated;
 grant select,insert,update,delete on all tables in schema public to authenticated;
+
+-- v2.4 parent-approved videos with a daily time limit
+alter table children add column if not exists video_minutes int not null default 0;
+create table if not exists approved_videos (id uuid primary key default gen_random_uuid(), child_id uuid not null references children(id) on delete cascade, yt_id text not null check (yt_id ~ '^[A-Za-z0-9_-]{11}$'), title text not null, created_at timestamptz default now(), unique(child_id, yt_id));
+alter table approved_videos enable row level security;
+drop policy if exists av_sel on approved_videos; drop policy if exists av_ins on approved_videos; drop policy if exists av_del on approved_videos;
+create policy av_sel on approved_videos for select using (child_access(child_id) is not null);
+create policy av_ins on approved_videos for insert with check (child_access(child_id) in ('full','add'));
+create policy av_del on approved_videos for delete using (child_access(child_id) in ('full','add'));
+create table if not exists watch_log (child_id uuid not null references children(id) on delete cascade, day date not null, seconds int not null default 0, primary key(child_id, day));
+alter table watch_log enable row level security;
+drop policy if exists wl_sel on watch_log;
+create policy wl_sel on watch_log for select using (child_access(child_id) is not null);
+-- the child device reports watched seconds; returns seconds used today (day sent by device, within 1 day of server date)
+create or replace function add_watch(d date, s int) returns int language plpgsql security definer set search_path=public as $$
+declare cid uuid; t int;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child device'; end if;
+  if abs(d - current_date) > 1 then raise exception 'bad day'; end if;
+  insert into watch_log(child_id,day,seconds) values(cid,d,least(greatest(s,0),120))
+   on conflict (child_id,day) do update set seconds=watch_log.seconds+least(greatest(s,0),120) returning seconds into t;
+  return t;
+end $$;
+revoke all on function add_watch(date,int) from public, anon;
+grant execute on function add_watch(date,int) to authenticated;
+grant select,insert,update,delete on all tables in schema public to authenticated;

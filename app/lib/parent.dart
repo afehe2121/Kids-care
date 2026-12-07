@@ -5,6 +5,7 @@ import 'library.dart';
 import 'sport.dart';
 import 'code_lab.dart';
 import 'learn.dart';
+import 'videos.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -171,7 +172,7 @@ class _ChildDetailState extends State<ChildDetail> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.child['name']), actions: [IconButton(tooltip: 'ركن التعلّم (تجربة)', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LearnHub()))), IconButton(tooltip: 'معمل البرمجة (تجربة)', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CodeLab()))), IconButton(tooltip: 'كود دخول الطفل', icon: const Icon(Icons.qr_code), onPressed: _code)]),
+        appBar: AppBar(title: Text(widget.child['name']), actions: [IconButton(tooltip: 'فيديوهات معتمدة', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VideosAdmin(childId: id)))), IconButton(tooltip: 'ركن التعلّم (تجربة)', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LearnHub()))), IconButton(tooltip: 'معمل البرمجة (تجربة)', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CodeLab()))), IconButton(tooltip: 'كود دخول الطفل', icon: const Icon(Icons.qr_code), onPressed: _code)]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addTask, icon: const Icon(Icons.add_task), label: const Text('مهمة')),
         body: FutureBuilder<List<List<dynamic>>>(
           future: () async {
