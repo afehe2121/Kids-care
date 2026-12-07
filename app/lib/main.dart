@@ -147,7 +147,11 @@ class _WelcomeState extends State<Welcome> {
               }), child: const Text('حساب جديد'))),
             ]),
           ] else
-            FilledButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('create_family', params: {'fname': 'عائلتي'}); refreshGate.value++; }), child: const Text('إنشاء العائلة')),
+            ...[FilledButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('create_family', params: {'fname': 'عائلتي'}); refreshGate.value++; }), child: const Text('إنشاء العائلة')), const SizedBox(height: 8),
+            const Text('أو عندي كود دعوة ولي أمر', style: TextStyle(fontWeight: FontWeight.bold)),
+            TextField(controller: code, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'كود الدعوة')),
+            OutlinedButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('redeem_guardian_code', params: {'c': code.text.trim()}); refreshGate.value++; }), child: const Text('انضم كولي أمر')),
+          ],
           const Divider(height: 40),
         ],
         if (!signed || widget.needsSetup) ...[

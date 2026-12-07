@@ -9,6 +9,7 @@ import 'videos.dart';
 import 'routines.dart';
 import 'theme.dart';
 import 'notify.dart';
+import 'mgmt.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -71,10 +72,11 @@ class _ParentHomeState extends State<ParentHome> with WidgetsBindingObserver, Au
             return ListView(children: [
               for (final ch in s.data!)
                 ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.child_care)),
+                  leading: CircleAvatar(child: Text('${ch['avatar'] ?? '🧒'}', style: const TextStyle(fontSize: 22))),
                   title: Text(ch['name']),
                   subtitle: Text('النقاط: ${ch['fuel']}'),
-                  trailing: const Icon(Icons.chevron_left),
+                  trailing: IconButton(tooltip: 'خيارات', icon: const Icon(Icons.more_vert), onPressed: () => showChildMenu(context, ch, () => setState(() {}))),
+                  onLongPress: () => showChildMenu(context, ch, () => setState(() {})),
                   onTap: () async {
                     await Navigator.push(context, MaterialPageRoute(builder: (_) => ChildDetail(child: ch)));
                     setState(() {});
@@ -229,12 +231,14 @@ class _ChildDetailState extends State<ChildDetail> with WidgetsBindingObserver, 
                 const Padding(padding: EdgeInsets.all(8), child: Text('المهام المتكررة', style: TextStyle(fontWeight: FontWeight.bold))),
                 for (final t in tpls)
                   ListTile(
+                    onTap: () => showTemplateMenu(context, t, childId: id, changed: () => setState(() {})),
+                    onLongPress: () => showTemplateMenu(context, t, childId: id, changed: () => setState(() {})),
                     leading: Icon(Icons.repeat, color: t['active'] == true ? null : Colors.grey),
                     title: Text(t['title']),
                     subtitle: Text(repeatText(t)),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       Switch(value: t['active'] == true, onChanged: (v) async { await sb().from('task_templates').update({'active': v}).eq('id', t['id']); setState(() {}); }),
-                      IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { await sb().from('task_templates').delete().eq('id', t['id']); setState(() {}); }),
+                      IconButton(tooltip: 'خيارات', icon: const Icon(Icons.more_vert), onPressed: () => showTemplateMenu(context, t, childId: id, changed: () => setState(() {}))),
                     ]),
                   ),
               ],
@@ -248,7 +252,9 @@ class _ChildDetailState extends State<ChildDetail> with WidgetsBindingObserver, 
                   subtitle: Text('${kinds[t['kind']]} • ${t['points']} نقطة${t['approved'] == false ? ' • اقتراح من الطفل' : ''}'),
                   trailing: t['approved'] == false
                       ? TextButton(onPressed: () async { await sb().from('tasks').update({'approved': true}).eq('id', t['id']); setState(() {}); }, child: const Text('موافقة'))
-                      : IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { await sb().from('tasks').delete().eq('id', t['id']); setState(() {}); }),
+                      : IconButton(tooltip: 'خيارات', icon: const Icon(Icons.more_vert), onPressed: () => showTaskMenu(context, t, childId: id, changed: () => setState(() {}))),
+                  onTap: () => showTaskMenu(context, t, childId: id, changed: () => setState(() {})),
+                  onLongPress: () => showTaskMenu(context, t, childId: id, changed: () => setState(() {})),
                 ),
             ]);
           },

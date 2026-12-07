@@ -365,3 +365,42 @@ begin
 end $$;
 revoke all on function set_my_theme(text) from public, anon;
 grant execute on function set_my_theme(text) to authenticated;
+
+-- ===== v2.8: avatar, guardians, device reset =====
+alter table children add column if not exists avatar text not null default '🧒';
+create or replace function create_guardian_invite(cids uuid[], acc text, rel text) returns text language plpgsql security definer set search_path=public as $$
+declare c text; f uuid; x uuid;
+begin
+  if acc not in ('view','add','full') then raise exception 'bad access'; end if;
+  if cids is null or array_length(cids,1) is null then raise exception 'اختر طفل'; end if;
+  f := child_family(cids[1]);
+  if f is null or not is_owner(f) then raise exception 'not allowed'; end if;
+  foreach x in array cids loop if child_family(x) is distinct from f then raise exception 'not allowed'; end if; end loop;
+  loop c := lpad((floor(random()*1000000))::int::text,6,'0'); exit when not exists(select 1 from invites where code=c); end loop;
+  insert into invites(code,family_id,kind,relation,access,child_ids,approved) values(c,f,'guardian',rel,acc,cids,true);
+  return c;
+end $$;
+create or replace function redeem_guardian_code(c text) returns void language plpgsql security definer set search_path=public as $$
+declare i invites%rowtype; m uuid; x uuid; u auth.users%rowtype;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select * into u from auth.users where id=auth.uid();
+  if coalesce(u.is_anonymous,false) then raise exception 'سجل بحساب إيميل الأول'; end if;
+  if exists(select 1 from child_links where user_id=auth.uid()) then raise exception 'هذا حساب طفل'; end if;
+  select * into i from invites where code=c and kind='guardian' for update;
+  if not found then raise exception 'الكود غير صحيح'; end if;
+  if i.used or i.expires_at < now() then raise exception 'الكود انتهى، اطلب كود جديد'; end if;
+  insert into family_members(family_id,user_id,role,relation) values(i.family_id,auth.uid(),'guardian',i.relation)
+    on conflict (family_id,user_id) do update set relation=excluded.relation returning id into m;
+  foreach x in array i.child_ids loop
+    insert into guardian_children(member_id,child_id,access) values(m,x,i.access) on conflict (member_id,child_id) do update set access=excluded.access;
+  end loop;
+  update invites set used=true where code=c;
+end $$;
+create or replace function reset_child_device(cid uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  if not is_owner(child_family(cid)) then raise exception 'not allowed'; end if;
+  delete from child_links where child_id=cid;
+end $$;
+revoke all on function create_guardian_invite(uuid[],text,text), redeem_guardian_code(text), reset_child_device(uuid) from public, anon;
+grant execute on function create_guardian_invite(uuid[],text,text), redeem_guardian_code(text), reset_child_device(uuid) to authenticated;
