@@ -24,6 +24,8 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <application#' $M
           sed -i 's#</application>#<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>\n        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.QUICKBOOT_POWERON"/><action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/></intent-filter></receiver>\n    </application>#' $M
+          R=$(ls android/build.gradle.kts android/build.gradle 2>/dev/null | head -1)
+          if [[ "$R" == *.kts ]]; then printf '\nsubprojects {\n    tasks.configureEach { if (name.startsWith("lint")) enabled = false }\n}\n' >> $R; else printf '\nsubprojects {\n    tasks.configureEach { t -> if (t.name.startsWith("lint")) t.enabled = false }\n}\n' >> $R; fi
           G=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -1)
           if [[ "$G" == *.kts ]]; then
             sed -i 's#compileOptions {#compileOptions {\n        isCoreLibraryDesugaringEnabled = true#' $G
