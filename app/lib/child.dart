@@ -5,6 +5,7 @@ import 'parent.dart' show prayers;
 import 'prayer.dart';
 import 'sport.dart';
 import 'code_lab.dart';
+import 'notify.dart';
 
 const themeWords = {
   'space': {'task': 'مهمة', 'points': 'وقود'},
@@ -58,6 +59,7 @@ class _ChildHomeState extends State<ChildHome> {
     final tasks = await sb().from('tasks').select().eq('child_id', ch['id']).eq('approved', true).or('starts_at.is.null,and(starts_at.gte.$start,starts_at.lt.$end)').order('starts_at', ascending: true, nullsFirst: true);
     final pr = await sb().from('prayer_log').select().eq('child_id', ch['id']).eq('day', today);
     _tasks = tasks;
+    scheduleAll(city: (ch['city'] ?? 'jeddah') as String, tasks: tasks);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkDue());
     return [ch, tasks, pr];
   }
