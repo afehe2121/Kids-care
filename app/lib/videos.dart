@@ -2,6 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import 'main.dart';
 
@@ -89,31 +92,58 @@ class _Player extends StatefulWidget {
 }
 
 class _PlayerState extends State<_Player> {
-  late final YoutubePlayerController ctl = YoutubePlayerController.fromVideoId(
-      videoId: widget.ytId, autoPlay: true, params: const YoutubePlayerParams(showControls: true, showFullscreenButton: false, strictRelatedVideos: true, enableKeyboard: false, playsInline: true, origin: 'https://afehe2121.github.io'));
+  // Web uses the iframe player package. Android/iOS load our own hosted page in a WebView (a real https origin, so YouTube accepts the embed).
+  YoutubePlayerController? ctl;
+  WebViewController? wv;
   Timer? _t;
   int used = 0, pending = 0;
-  bool over = false;
-  bool failed = false;
+  bool over = false, failed = false, playing = false;
   StreamSubscription? _sub;
+
+  void _ended() {
+    if (!mounted) return;
+    try { sb().rpc('complete_activity', params: {'a': 'video'}); } catch (_) {}
+    Navigator.pop(context);
+  }
 
   @override
   void initState() {
     super.initState();
     used = widget.usedStart;
-    _sub = ctl.stream.listen((v) {
-      if (v.error != YoutubeError.none && mounted && !failed) setState(() => failed = true);
-      if (v.playerState == PlayerState.ended && mounted) { try { sb().rpc('complete_activity', params: {'a': 'video'}); } catch (_) {} Navigator.pop(context); }
-    });
+    if (kIsWeb) {
+      ctl = YoutubePlayerController.fromVideoId(videoId: widget.ytId, autoPlay: true, params: const YoutubePlayerParams(showControls: true, showFullscreenButton: false, strictRelatedVideos: true, enableKeyboard: false, playsInline: true));
+      _sub = ctl!.stream.listen((v) {
+        if (v.error != YoutubeError.none && mounted && !failed) setState(() => failed = true);
+        if (v.playerState == PlayerState.ended) _ended();
+      });
+    } else {
+      final c = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(Colors.black)
+        ..addJavaScriptChannel('Kids', onMessageReceived: (m) {
+          final s = m.message;
+          if (s == 'state:1') { playing = true; } else if (s.startsWith('state:')) { playing = false; if (s == 'state:0') _ended(); }
+          if (s.startsWith('error:') && mounted && !failed) setState(() => failed = true);
+        })
+        ..setNavigationDelegate(NavigationDelegate(onNavigationRequest: (r) {
+          final h = Uri.parse(r.url).host;
+          final ok = r.url.startsWith('about:') || h == 'afehe2121.github.io' || h.endsWith('youtube-nocookie.com') || h.endsWith('youtube.com') && r.url.contains('/embed/');
+          return ok ? NavigationDecision.navigate : NavigationDecision.prevent;
+        }))
+        ..loadRequest(Uri.parse('https://afehe2121.github.io/Kids-care/player.html?v=${widget.ytId}'));
+      final p = c.platform;
+      if (p is AndroidWebViewController) p.setMediaPlaybackRequiresUserGesture(false);
+      wv = c;
+    }
     _t = Timer.periodic(const Duration(seconds: 1), (_) async {
       if (over) return;
-      final st = await ctl.playerState;
-      if (st != PlayerState.playing) return;
+      final isPlaying = kIsWeb ? (await ctl!.playerState) == PlayerState.playing : playing;
+      if (!isPlaying) return;
       used++; pending++;
       if (pending >= 15) await _flush();
       if (used >= widget.limitSeconds) {
         over = true;
-        await ctl.pauseVideo();
+        if (kIsWeb) { await ctl!.pauseVideo(); } else { await wv!.runJavaScript('player.pauseVideo()'); await wv!.loadHtmlString('<html><body style="background:#000"></body></html>'); }
         await _flush();
         if (mounted) setState(() {});
       } else if (mounted) {
@@ -133,7 +163,7 @@ class _PlayerState extends State<_Player> {
     _t?.cancel();
     _sub?.cancel();
     _flush();
-    ctl.close();
+    ctl?.close();
     super.dispose();
   }
 
@@ -145,10 +175,10 @@ class _PlayerState extends State<_Player> {
       body: Column(children: [
         if (failed) Container(width: double.infinity, color: Colors.orange.shade100, padding: const EdgeInsets.all(16), child: const Text('الفيديو ده مش بيشتغل جوه التطبيق (صاحب الفيديو منع التشغيل). قول لبابا يختار فيديو تاني.', textAlign: TextAlign.center, style: TextStyle(fontSize: 16))),
         if (over) Container(width: double.infinity, color: Colors.red.shade100, padding: const EdgeInsets.all(16), child: const Text('خلص وقت المشاهدة النهاردة 😊', textAlign: TextAlign.center, style: TextStyle(fontSize: 18))),
-        Stack(children: [
-          YoutubePlayer(controller: ctl, aspectRatio: 16 / 9),
+        AspectRatio(aspectRatio: 16 / 9, child: Stack(children: [
+          Positioned.fill(child: kIsWeb ? YoutubePlayer(controller: ctl!, aspectRatio: 16 / 9) : WebViewWidget(controller: wv!)),
           if (over) Positioned.fill(child: Container(color: Colors.black87, child: const Center(child: Text('⏰', style: TextStyle(fontSize: 60))))),
-        ]),
+        ])),
         Padding(padding: const EdgeInsets.all(12), child: Text('باقي ${(left < 0 ? 0 : left) ~/ 60}:${((left < 0 ? 0 : left) % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 18))),
       ]),
     );

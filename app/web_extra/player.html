@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style></head>
+<body><div id="p"></div>
+<script>
+var vid = new URLSearchParams(location.search).get('v') || '';
+function send(m){ try{ Kids.postMessage(m); }catch(e){} }
+var tag=document.createElement('script'); tag.src='https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
+var player;
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:vid,
+    playerVars:{playsinline:1,rel:0,modestbranding:1,fs:0,autoplay:1,origin:location.origin,iv_load_policy:3,disablekb:1},
+    events:{onReady:function(){send('ready');player.playVideo();},
+            onStateChange:function(e){send('state:'+e.data);},
+            onError:function(e){send('error:'+e.data);}}});
+}
+</script></body></html>

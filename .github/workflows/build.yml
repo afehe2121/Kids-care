@@ -86,6 +86,7 @@ jobs:
         working-directory: app
         run: |
           flutter create . --platforms=web --org com.ahmed --project-name kids_mission
+          cp web_extra/player.html web/player.html
           flutter pub get
           python3 - <<'PY'
           import json

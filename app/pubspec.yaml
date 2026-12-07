@@ -12,6 +12,8 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   timezone: ^0.10.0
   http: ^1.2.0
+  webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.0.0
   flutter_tts: ^4.2.0
   youtube_player_iframe: ^5.2.0
   supabase_flutter: ^2.5.0
