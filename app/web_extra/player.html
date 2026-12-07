@@ -4,7 +4,7 @@
 <body><div id="p"></div>
 <script>
 var vid = new URLSearchParams(location.search).get('v') || '';
-function send(m){ try{ Kids.postMessage(m); }catch(e){} }
+function send(m){ console.log('KIDS '+m); try{ Kids.postMessage(m); }catch(e){} }
 var tag=document.createElement('script'); tag.src='https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
 var player;
 function onYouTubeIframeAPIReady(){
