@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import 'main.dart';
 
@@ -12,6 +14,24 @@ String? ytId(String s) {
   if (u.host.contains('youtu.be')) id = u.pathSegments.isEmpty ? null : u.pathSegments.first;
   else if (u.host.contains('youtube.com')) id = u.queryParameters['v'] ?? (u.pathSegments.length >= 2 && (u.pathSegments[0] == 'shorts' || u.pathSegments[0] == 'embed') ? u.pathSegments[1] : null);
   return id != null && RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id) ? id : null;
+}
+
+/// Checks with YouTube's oEmbed whether the video exists and allows embedding.
+/// Returns [ok(true/false/null=unknown), title]. YouTube answers 401/403 when embedding is disabled and 404 when missing.
+Future<(bool?, String?)> checkEmbeddable(String id) async {
+  try {
+    final r = await http.get(Uri.parse('https://www.youtube.com/oembed?format=json&url=${Uri.encodeComponent('https://www.youtube.com/watch?v=$id')}')).timeout(const Duration(seconds: 8));
+    if (r.statusCode == 200) return (true, (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['title'] as String?);
+    if (r.statusCode == 401 || r.statusCode == 403 || r.statusCode == 404) return (false, null);
+  } catch (_) {}
+  try {
+    // browsers block the call above (CORS); noembed gives the title at least
+    final r = await http.get(Uri.parse('https://noembed.com/embed?url=${Uri.encodeComponent('https://www.youtube.com/watch?v=$id')}')).timeout(const Duration(seconds: 8));
+    final m = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
+    if (m['error'] != null) return (false, null);
+    return (null, m['title'] as String?);
+  } catch (_) {}
+  return (null, null);
 }
 
 String _day() => DateTime.now().toIso8601String().substring(0, 10);
@@ -70,10 +90,11 @@ class _Player extends StatefulWidget {
 
 class _PlayerState extends State<_Player> {
   late final YoutubePlayerController ctl = YoutubePlayerController.fromVideoId(
-      videoId: widget.ytId, autoPlay: true, params: const YoutubePlayerParams(showControls: true, showFullscreenButton: false, strictRelatedVideos: true, enableKeyboard: false, playsInline: true));
+      videoId: widget.ytId, autoPlay: true, params: const YoutubePlayerParams(showControls: true, showFullscreenButton: false, strictRelatedVideos: true, enableKeyboard: false, playsInline: true, origin: 'https://afehe2121.github.io'));
   Timer? _t;
   int used = 0, pending = 0;
   bool over = false;
+  bool failed = false;
   StreamSubscription? _sub;
 
   @override
@@ -81,6 +102,7 @@ class _PlayerState extends State<_Player> {
     super.initState();
     used = widget.usedStart;
     _sub = ctl.stream.listen((v) {
+      if (v.error != YoutubeError.none && mounted && !failed) setState(() => failed = true);
       if (v.playerState == PlayerState.ended && mounted) { try { sb().rpc('complete_activity', params: {'a': 'video'}); } catch (_) {} Navigator.pop(context); }
     });
     _t = Timer.periodic(const Duration(seconds: 1), (_) async {
@@ -121,6 +143,7 @@ class _PlayerState extends State<_Player> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: Column(children: [
+        if (failed) Container(width: double.infinity, color: Colors.orange.shade100, padding: const EdgeInsets.all(16), child: const Text('الفيديو ده مش بيشتغل جوه التطبيق (صاحب الفيديو منع التشغيل). قول لبابا يختار فيديو تاني.', textAlign: TextAlign.center, style: TextStyle(fontSize: 16))),
         if (over) Container(width: double.infinity, color: Colors.red.shade100, padding: const EdgeInsets.all(16), child: const Text('خلص وقت المشاهدة النهاردة 😊', textAlign: TextAlign.center, style: TextStyle(fontSize: 18))),
         Stack(children: [
           YoutubePlayer(controller: ctl, aspectRatio: 16 / 9),
@@ -152,9 +175,13 @@ class _VideosAdminState extends State<VideosAdmin> {
   Future<void> _add() async {
     final id = ytId(link.text);
     if (id == null) { toast(context, 'الرابط مش مفهوم. الصق رابط يوتيوب'); return; }
+    final chk = await checkEmbeddable(id);
+    if (chk.$1 == false) { if (mounted) toast(context, 'الفيديو ده مش متاح أو صاحبه مانع تشغيله جوه التطبيق. اختار فيديو تاني.'); return; }
     try {
-      await sb().from('approved_videos').insert({'child_id': widget.childId, 'yt_id': id, 'title': title.text.trim().isEmpty ? 'فيديو' : title.text.trim()});
+      final t = title.text.trim().isNotEmpty ? title.text.trim() : (chk.$2 ?? 'فيديو');
+      await sb().from('approved_videos').insert({'child_id': widget.childId, 'yt_id': id, 'title': t});
       link.clear(); title.clear();
+      if (chk.$1 == null && mounted) toast(context, 'اتضاف، بس مقدرتش أتأكد إنه بيشتغل جوه التطبيق. جربه على جهاز الطفل.');
       _re();
     } catch (e) {
       if (mounted) toast(context, 'ما اتضافش (يمكن مضاف قبل كده)');
