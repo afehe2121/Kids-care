@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'main.dart';
 import 'learn_data.dart';
+import 'speak.dart';
 
 /// Learning hub: English words and Arabic letters, with a short quiz that earns points once per topic.
 class LearnHub extends StatelessWidget {
@@ -25,6 +26,10 @@ class _Card {
   _Card(this.emoji, this.front, this.back);
 }
 
+/// What to say for a card: English words in English, Arabic letters as the word that goes with them.
+String _say(String id, _Card c) => id.startsWith('ar_') ? c.front.split(' ').last : c.front;
+String _lang(String id) => id.startsWith('ar_') ? 'ar' : 'en-US';
+
 class _Topic extends StatefulWidget {
   final String id, title;
   final List<_Card> cards;
@@ -42,6 +47,11 @@ class _TopicState extends State<_Topic> {
   List<_Card> opts = [];
   String? picked;
   final rnd = Random();
+
+  Future<void> _say1(_Card c) async {
+    final ok = await speak(_say(widget.id, c), _lang(widget.id));
+    if (!ok && mounted) toast(context, 'مفيش صوت ${widget.id.startsWith('ar_') ? 'عربي' : 'إنجليزي'} متاح على الجهاز. ثبّت صوت من إعدادات تحويل النص إلى كلام.');
+  }
 
   void _startQuiz() {
     qs = [...widget.cards]..shuffle(rnd);
@@ -84,6 +94,7 @@ class _TopicState extends State<_Topic> {
           Text('سؤال ${qi + 1} من ${qs.length}'),
           const SizedBox(height: 12),
           Text(cur.emoji, style: const TextStyle(fontSize: 90)),
+          IconButton.filledTonal(tooltip: 'اسمع', icon: const Icon(Icons.volume_up), onPressed: () => _say1(cur)),
           const SizedBox(height: 8),
           Text(widget.id.startsWith('ar_') ? 'أي حرف أو كلمة دي؟' : 'إيه اسمها بالإنجليزي؟', style: const TextStyle(fontSize: 18)),
           const SizedBox(height: 12),
@@ -105,17 +116,18 @@ class _TopicState extends State<_Topic> {
       appBar: AppBar(title: Text(widget.title)),
       body: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
         Text('${i + 1} / ${widget.cards.length}'),
-        Expanded(child: GestureDetector(onTap: () => setState(() => flip = !flip), child: Card(elevation: 3, child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Expanded(child: GestureDetector(onTap: () { setState(() => flip = !flip); }, child: Card(elevation: 3, child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(c.emoji, style: const TextStyle(fontSize: 110)),
           const SizedBox(height: 12),
           Text(flip ? c.back : c.front, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
+          IconButton.filledTonal(iconSize: 40, tooltip: 'اسمع', icon: const Icon(Icons.volume_up), onPressed: () => _say1(c)),
           const Text('اضغط على الكارت عشان تقلبه', style: TextStyle(color: Colors.grey)),
         ]))))),
         Row(children: [
-          Expanded(child: OutlinedButton(onPressed: i == 0 ? null : () => setState(() { i--; flip = false; }), child: const Text('السابق'))),
+          Expanded(child: OutlinedButton(onPressed: i == 0 ? null : () { setState(() { i--; flip = false; }); _say1(widget.cards[i]); }, child: const Text('السابق'))),
           const SizedBox(width: 8),
-          Expanded(child: OutlinedButton(onPressed: i + 1 >= widget.cards.length ? null : () => setState(() { i++; flip = false; }), child: const Text('التالي'))),
+          Expanded(child: OutlinedButton(onPressed: i + 1 >= widget.cards.length ? null : () { setState(() { i++; flip = false; }); _say1(widget.cards[i]); }, child: const Text('التالي'))),
         ]),
         const SizedBox(height: 8),
         SizedBox(width: double.infinity, child: FilledButton.icon(icon: const Icon(Icons.quiz), onPressed: () => setState(_startQuiz), label: const Text('ابدأ الاختبار'))),
