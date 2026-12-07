@@ -36,7 +36,7 @@ class _ExerciseAnimState extends State<ExerciseAnim> {
       child: Stack(fit: StackFit.expand, children: [
         // both frames stay mounted so switching is instant
         for (var i = 0; i < 2; i++)
-          Opacity(opacity: f == i ? 1 : 0, child: Image.network(widget.ex.img(i), fit: BoxFit.cover, errorBuilder: (c, e, s) => const Center(child: Icon(Icons.broken_image)))),
+          Opacity(opacity: f == i ? 1 : 0, child: Image.asset(widget.ex.img(i), fit: BoxFit.cover, errorBuilder: (c, e, s) => const Center(child: Icon(Icons.broken_image)))),
       ]));
 }
 
@@ -71,7 +71,7 @@ class ExerciseLibrary extends StatelessWidget {
                     ),
                   for (final e in exercises.where((x) => x.group == g))
                     ListTile(
-                      leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 56, height: 56, child: Image.network(e.img(0), fit: BoxFit.cover, errorBuilder: (c, x, s) => const Icon(Icons.fitness_center)))),
+                      leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 56, height: 56, child: Image.asset(e.img(0), fit: BoxFit.cover, errorBuilder: (c, x, s) => const Icon(Icons.fitness_center)))),
                       title: Text(e.ar),
                       subtitle: Text('${e.minutes} دقيقة • ${e.points} نقطة'),
                       onTap: () async {

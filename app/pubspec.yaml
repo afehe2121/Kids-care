@@ -18,3 +18,5 @@ dependencies:
   supabase_flutter: ^2.5.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/ex/

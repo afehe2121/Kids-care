@@ -5,7 +5,7 @@ class Exercise {
   final int minutes, points;
   final List<String> steps;
   const Exercise(this.id, this.ar, this.group, this.minutes, this.points, this.steps, this.level);
-  String img(int i) => 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/$id/images/$i.jpg';
+  String img(int i) => 'assets/ex/$id-$i.jpg'; // bundled copy of the free-exercise-db photos
 }
 
 const exercises = <Exercise>[
