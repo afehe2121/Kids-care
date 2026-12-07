@@ -22,6 +22,8 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's#android:label="[^"]*"#android:label="إدارة الأولاد"#' android/app/src/main/AndroidManifest.xml
           M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<action android:name="android.intent.action.MAIN"/>#<action android:name="android.intent.action.MAIN"/>#; s#android:launchMode="singleTop"#android:launchMode="singleTask"#' $M
+          sed -i '0,/<\/activity>/s#</activity>#<intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>\n        </activity>#' $M
           sed -i 's#<queries>#<queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>#' $M
           sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <application#' $M
           sed -i 's#</application>#<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>\n        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.QUICKBOOT_POWERON"/><action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/></intent-filter></receiver>\n    </application>#' $M
@@ -57,6 +59,14 @@ jobs:
         run: |
           flutter create . --platforms=web --org com.ahmed --project-name kids_mission
           flutter pub get
+          python3 - <<'PY'
+          import json
+          p='web/manifest.json'
+          m=json.load(open(p))
+          m['share_target']={'action':'/Kids-care/','method':'GET','params':{'title':'title','text':'text','url':'url'}}
+          m['lang']='ar'; m['dir']='rtl'
+          json.dump(m,open(p,'w'),ensure_ascii=False,indent=1)
+          PY
           flutter build web --release --base-href /Kids-care/
       - name: Publish to gh-pages branch
         run: |

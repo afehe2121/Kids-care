@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
 import 'parent.dart';
 import 'child.dart';
+import 'share.dart';
 
 final sb = () => Supabase.instance.client;
 /// Bump to make the Gate re-check the user's role (after creating a family or redeeming a code).
@@ -13,12 +14,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
   runApp(const KidsMissionApp());
+  initShare();
 }
 
 class KidsMissionApp extends StatelessWidget {
   const KidsMissionApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
+        navigatorKey: navKey,
         title: 'إدارة الأولاد',
         debugShowCheckedModeBanner: false,
         locale: const Locale('ar'),
