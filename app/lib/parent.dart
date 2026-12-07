@@ -8,6 +8,7 @@ import 'learn.dart';
 import 'videos.dart';
 import 'routines.dart';
 import 'theme.dart';
+import 'notify.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -18,7 +19,9 @@ class ParentHome extends StatefulWidget {
   State<ParentHome> createState() => _ParentHomeState();
 }
 
-class _ParentHomeState extends State<ParentHome> {
+class _ParentHomeState extends State<ParentHome> with WidgetsBindingObserver, AutoRefresh {
+  @override
+  void refreshNow() => setState(() {});
   Future<List<dynamic>> _load() => sb().from('children').select().order('name');
 
   Future<void> _addChild() async {
@@ -56,7 +59,7 @@ class _ParentHomeState extends State<ParentHome> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
+        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () async { final r = await testNotifications(); if (mounted) showDialog(context: context, builder: (d) => AlertDialog(title: const Text('الإشعارات'), content: Text(r), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تمام'))])); }), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addChild, icon: const Icon(Icons.add), label: const Text('طفل')),
         body: FutureBuilder<List<dynamic>>(
           future: _load(),
@@ -64,6 +67,7 @@ class _ParentHomeState extends State<ParentHome> {
             if (s.hasError) return Center(child: Text('${s.error}'));
             if (!s.hasData) return const Center(child: CircularProgressIndicator());
             if (s.data!.isEmpty) return const Center(child: Text('أضف أول طفل من الزر تحت'));
+            scheduleAll(city: ((s.data!.first['city'] ?? 'jeddah') as String), tasks: const []);
             return ListView(children: [
               for (final ch in s.data!)
                 ListTile(
@@ -89,7 +93,9 @@ class ChildDetail extends StatefulWidget {
   State<ChildDetail> createState() => _ChildDetailState();
 }
 
-class _ChildDetailState extends State<ChildDetail> {
+class _ChildDetailState extends State<ChildDetail> with WidgetsBindingObserver, AutoRefresh {
+  @override
+  void refreshNow() => setState(() {});
   String get id => widget.child['id'];
 
   Future<void> _addTask() async {

@@ -22,19 +22,23 @@ String? ytId(String s) {
 /// Checks with YouTube's oEmbed whether the video exists and allows embedding.
 /// Returns [ok(true/false/null=unknown), title]. YouTube answers 401/403 when embedding is disabled and 404 when missing.
 Future<(bool?, String?)> checkEmbeddable(String id) async {
+  bool? ok;
+  String? title;
+  if (!kIsWeb) {
+    // The watch page tells whether the owner allows embedding. Missing flag = unknown (do not block).
+    try {
+      final r = await http.get(Uri.parse('https://www.youtube.com/watch?v=$id'), headers: {'Accept-Language': 'en', 'Cookie': 'SOCS=CAI; CONSENT=YES+1'}).timeout(const Duration(seconds: 10));
+      final body = utf8.decode(r.bodyBytes);
+      if (body.contains('"playableInEmbed":false')) ok = false;
+      if (body.contains('"playableInEmbed":true')) ok = true;
+    } catch (_) {}
+  }
   try {
-    final r = await http.get(Uri.parse('https://www.youtube.com/oembed?format=json&url=${Uri.encodeComponent('https://www.youtube.com/watch?v=$id')}')).timeout(const Duration(seconds: 8));
-    if (r.statusCode == 200) return (true, (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['title'] as String?);
-    if (r.statusCode == 401 || r.statusCode == 403 || r.statusCode == 404) return (false, null);
-  } catch (_) {}
-  try {
-    // browsers block the call above (CORS); noembed gives the title at least
     final r = await http.get(Uri.parse('https://noembed.com/embed?url=${Uri.encodeComponent('https://www.youtube.com/watch?v=$id')}')).timeout(const Duration(seconds: 8));
     final m = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
-    if (m['error'] != null) return (false, null);
-    return (null, m['title'] as String?);
+    if (m['error'] != null) { ok = false; } else { title = m['title'] as String?; }
   } catch (_) {}
-  return (null, null);
+  return (ok, title);
 }
 
 String _day() => DateTime.now().toIso8601String().substring(0, 10);

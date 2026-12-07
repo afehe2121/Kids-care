@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,6 +7,26 @@ import 'parent.dart';
 import 'child.dart';
 import 'share.dart';
 import 'theme.dart';
+
+/// Re-runs [refreshNow] every 20 seconds and whenever the app comes back to the foreground, so screens show changes made elsewhere.
+mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
+  Timer? _ar;
+  void refreshNow();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _ar = Timer.periodic(const Duration(seconds: 20), (_) { if (mounted) refreshNow(); });
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) { if (s == AppLifecycleState.resumed && mounted) refreshNow(); }
+  @override
+  void dispose() {
+    _ar?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+}
 
 final sb = () => Supabase.instance.client;
 /// Bump to make the Gate re-check the user's role (after creating a family or redeeming a code).

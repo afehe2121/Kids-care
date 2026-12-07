@@ -19,7 +19,6 @@ Future<bool> _init() async {
     await _np.initialize(const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
     final a = _np.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await a?.requestNotificationsPermission();
-    await a?.requestExactAlarmsPermission();
     _ready = true;
   } catch (e) {
     debugPrint('notify init failed: $e');
@@ -66,4 +65,21 @@ Future<void> scheduleAll({required String city, required List tasks}) async {
     if (t['status'] == 'done' || t['starts_at'] == null) continue;
     await _at(2000 + n++, DateTime.parse(t['starts_at']).toLocal(), 'حان وقت: ${t['title']}', 'افتح التطبيق وابدأ المهمة', 'tasks', 'المهام');
   }
+}
+
+/// Fires one notification now and one in 60 seconds, and returns a plain-Arabic status for the user.
+Future<String> testNotifications() async {
+  if (kIsWeb) return 'الإشعارات المجدولة شغالة في تطبيق الأندرويد بس، مش في نسخة الويب.';
+  if (!await _init()) return 'مقدرتش أشغّل الإشعارات على الجهاز ده.';
+  final a = _np.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  final enabled = await a?.areNotificationsEnabled();
+  if (enabled == false) {
+    await a?.requestNotificationsPermission();
+    return 'الإشعارات مقفولة للتطبيق. افتح إعدادات الموبايل > التطبيقات > إدارة الأولاد > الإشعارات وشغّلها، وبعدين جرب تاني.';
+  }
+  await _np.show(1, 'تجربة الإشعارات ✅', 'لو شفت الرسالة دي يبقى الإشعارات شغالة', _d('tasks', 'المهام'));
+  await _at(3, DateTime.now().add(const Duration(seconds: 60)), 'تجربة مجدولة ⏰', 'الإشعار ده كان مجدول من دقيقة', 'tasks', 'المهام');
+  final exact = await a?.canScheduleExactNotifications();
+  final pending = (await _np.pendingNotificationRequests()).length;
+  return 'اتبعتلك إشعار دلوقتي وإشعار تاني بعد دقيقة (اقفل الشاشة وانتظر). مجدول عندي $pending إشعار. ${exact == false ? 'تنبيه: المنبّهات الدقيقة مقفولة، فالمواعيد ممكن تتأخر شوية.' : ''}\nلو موبايلك شاومي/هواوي: فعّل "التشغيل التلقائي" وشيل التطبيق من توفير البطارية.';
 }
