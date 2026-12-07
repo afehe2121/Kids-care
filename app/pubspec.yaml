@@ -10,6 +10,7 @@ dependencies:
   intl: any
   adhan: ^2.0.0
   flutter_local_notifications: ^18.0.1
+  android_intent_plus: ^5.2.0
   timezone: ^0.10.0
   http: ^1.2.0
   webview_flutter: ^4.10.0

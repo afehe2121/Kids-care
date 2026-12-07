@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/material.dart';
 import 'prayer.dart';
 
 /// Local (on-device) notifications for prayers and due tasks. Android only; the web build skips it.
@@ -117,4 +119,52 @@ Future<String> testNotifications() async {
     out.add('حصل خطأ: $e');
   }
   return out.join('\n');
+}
+
+Future<void> _intent(String action, {String? pkg, String? component, String? data}) async {
+  try {
+    await AndroidIntent(action: action, package: pkg, componentName: component, data: data).launch();
+  } catch (_) {}
+}
+
+/// Runs the self-test and shows a dialog with one-tap fixes for scheduled reminders.
+Future<void> showNotifTest(BuildContext context) async {
+  final r = await testNotifications();
+  if (!context.mounted) return;
+  final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  await showDialog(
+      context: context,
+      builder: (d) => AlertDialog(
+            title: const Text('الإشعارات'),
+            content: SingleChildScrollView(
+                child: Text('$r\n\n'
+                    'لو الإشعار المجدول مجاش، اعمل الخطوات دي بالترتيب (مهم في شاومي وهواوي وسامسونج):\n'
+                    '١) اضغط «السماح بالمنبهات الدقيقة» وفعّلها.\n'
+                    '٢) اضغط «استثناء من البطارية» واختار «بدون قيود».\n'
+                    '٣) في شاومي: اضغط «التشغيل التلقائي» وفعّل التطبيق، وفي أحدث المهام اقفل التطبيق بقفل 🔒.\n'
+                    '٤) جرب الجرس تاني وانتظر دقيقة والتطبيق مقفول.')),
+            actions: [
+              if (android) ...[
+                TextButton(
+                    onPressed: () async {
+                      final a = _np.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+                      await a?.requestExactAlarmsPermission();
+                    },
+                    child: const Text('السماح بالمنبهات الدقيقة')),
+                TextButton(
+                    onPressed: () async {
+                      await _intent('android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', data: 'package:com.ahmed.kids_mission');
+                      await _intent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS');
+                    },
+                    child: const Text('استثناء من البطارية')),
+                TextButton(
+                    onPressed: () async {
+                      await _intent('miui.intent.action.OP_AUTO_START', );
+                      await _intent('android.settings.APPLICATION_DETAILS_SETTINGS', data: 'package:com.ahmed.kids_mission');
+                    },
+                    child: const Text('التشغيل التلقائي / إعدادات التطبيق')),
+              ],
+              TextButton(onPressed: () => Navigator.pop(d), child: const Text('تمام')),
+            ],
+          ));
 }

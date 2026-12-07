@@ -59,7 +59,7 @@ class _ParentHomeState extends State<ParentHome> with WidgetsBindingObserver, Au
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () async { final r = await testNotifications(); if (mounted) showDialog(context: context, builder: (d) => AlertDialog(title: const Text('الإشعارات'), content: Text(r), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تمام'))])); }), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
+        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () => showNotifTest(context)), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addChild, icon: const Icon(Icons.add), label: const Text('طفل')),
         body: FutureBuilder<List<dynamic>>(
           future: _load(),
