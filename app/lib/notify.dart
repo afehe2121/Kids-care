@@ -10,6 +10,10 @@ final _np = FlutterLocalNotificationsPlugin();
 bool _ready = false;
 const _names = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
 
+Future<bool> initNotifications() => _init();
+
+String lastInitError = '';
+
 Future<bool> _init() async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
   if (_ready) return true;
@@ -19,8 +23,12 @@ Future<bool> _init() async {
     await _np.initialize(const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
     final a = _np.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await a?.requestNotificationsPermission();
+    for (final c in const [['prayer', 'مواعيد الصلاة'], ['tasks', 'المهام']]) {
+      await a?.createNotificationChannel(AndroidNotificationChannel(c[0], c[1], importance: Importance.high));
+    }
     _ready = true;
   } catch (e) {
+    lastInitError = '$e';
     debugPrint('notify init failed: $e');
   }
   return _ready;
@@ -67,19 +75,46 @@ Future<void> scheduleAll({required String city, required List tasks}) async {
   }
 }
 
-/// Fires one notification now and one in 60 seconds, and returns a plain-Arabic status for the user.
+/// Step-by-step notification self-test. Returns a plain-Arabic report of every step, including errors.
 Future<String> testNotifications() async {
   if (kIsWeb) return 'الإشعارات المجدولة شغالة في تطبيق الأندرويد بس، مش في نسخة الويب.';
-  if (!await _init()) return 'مقدرتش أشغّل الإشعارات على الجهاز ده.';
-  final a = _np.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-  final enabled = await a?.areNotificationsEnabled();
-  if (enabled == false) {
-    await a?.requestNotificationsPermission();
-    return 'الإشعارات مقفولة للتطبيق. افتح إعدادات الموبايل > التطبيقات > إدارة الأولاد > الإشعارات وشغّلها، وبعدين جرب تاني.';
+  final out = <String>[];
+  try {
+    final ok = await _init();
+    out.add(ok ? '١) تجهيز الإشعارات: تمام' : '١) تجهيز الإشعارات: فشل ${lastInitError.isEmpty ? '' : '($lastInitError)'}');
+    if (!ok) return out.join('\n');
+    final a = _np.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    var enabled = await a?.areNotificationsEnabled();
+    if (enabled != true) {
+      final granted = await a?.requestNotificationsPermission();
+      enabled = await a?.areNotificationsEnabled();
+      out.add('٢) إذن الإشعارات: ${enabled == true ? 'اتمنح دلوقتي' : 'مرفوض (رد الطلب: $granted)'}');
+    } else {
+      out.add('٢) إذن الإشعارات: ممنوح');
+    }
+    if (enabled != true) {
+      out.add('افتح إعدادات الموبايل > التطبيقات > إدارة الأولاد > الإشعارات وشغّلها، وبعدين جرب تاني.');
+      return out.join('\n');
+    }
+    try {
+      await _np.show(1, 'تجربة الإشعارات ✅', 'لو شفت الرسالة دي يبقى الإشعارات شغالة', _d('tasks', 'المهام'));
+      out.add('٣) إشعار فوري: اتبعت. شوفه في شريط الإشعارات.');
+    } catch (e) {
+      out.add('٣) إشعار فوري: فشل ($e)');
+    }
+    try {
+      final when = DateTime.now().add(const Duration(seconds: 60));
+      final exact = await a?.canScheduleExactNotifications();
+      await _np.zonedSchedule(3, 'تجربة مجدولة ⏰', 'الإشعار ده كان مجدول من دقيقة', tz.TZDateTime.from(when, tz.UTC), _d('tasks', 'المهام'),
+          androidScheduleMode: exact == true ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle, uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime);
+      final pending = (await _np.pendingNotificationRequests()).length;
+      out.add('٤) إشعار مجدول بعد دقيقة: اتجدول (${exact == true ? 'دقيق' : 'تقريبي، ممكن يتأخر'}). عدد المجدول عندي: $pending');
+    } catch (e) {
+      out.add('٤) الإشعار المجدول: فشل ($e)');
+    }
+    out.add('لو الفوري ظهر والمجدول لا: شيل التطبيق من توفير البطارية وفعّل التشغيل التلقائي (شاومي/هواوي).');
+  } catch (e) {
+    out.add('حصل خطأ: $e');
   }
-  await _np.show(1, 'تجربة الإشعارات ✅', 'لو شفت الرسالة دي يبقى الإشعارات شغالة', _d('tasks', 'المهام'));
-  await _at(3, DateTime.now().add(const Duration(seconds: 60)), 'تجربة مجدولة ⏰', 'الإشعار ده كان مجدول من دقيقة', 'tasks', 'المهام');
-  final exact = await a?.canScheduleExactNotifications();
-  final pending = (await _np.pendingNotificationRequests()).length;
-  return 'اتبعتلك إشعار دلوقتي وإشعار تاني بعد دقيقة (اقفل الشاشة وانتظر). مجدول عندي $pending إشعار. ${exact == false ? 'تنبيه: المنبّهات الدقيقة مقفولة، فالمواعيد ممكن تتأخر شوية.' : ''}\nلو موبايلك شاومي/هواوي: فعّل "التشغيل التلقائي" وشيل التطبيق من توفير البطارية.';
+  return out.join('\n');
 }

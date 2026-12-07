@@ -6,6 +6,7 @@ import 'config.dart';
 import 'parent.dart';
 import 'child.dart';
 import 'share.dart';
+import 'notify.dart';
 import 'theme.dart';
 
 /// Re-runs [refreshNow] every 20 seconds and whenever the app comes back to the foreground, so screens show changes made elsewhere.
@@ -37,6 +38,7 @@ Future<void> main() async {
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
   runApp(const KidsMissionApp());
   initShare();
+  initNotifications();
 }
 
 class KidsMissionApp extends StatelessWidget {
