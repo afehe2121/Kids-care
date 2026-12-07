@@ -7,6 +7,7 @@ import 'parent.dart';
 import 'child.dart';
 import 'share.dart';
 import 'notify.dart';
+import 'lock.dart';
 import 'theme.dart';
 
 /// Re-runs [refreshNow] every 20 seconds and whenever the app comes back to the foreground, so screens show changes made elsewhere.
@@ -81,7 +82,7 @@ class _GateState extends State<Gate> {
             builder: (c, s) {
               if (!s.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
               if (s.data == 'child') return const ChildHome();
-              if (s.data == 'parent') return const ParentHome();
+              if (s.data == 'parent') return ValueListenableBuilder<bool>(valueListenable: chooserPending, builder: (c, p, _) => p ? const ModeChooser() : const ParentHome());
               return const Welcome(needsSetup: true);
             },
           );
@@ -139,7 +140,7 @@ class _WelcomeState extends State<Welcome> {
             TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر (٦ حروف على الأقل)')),
             const SizedBox(height: 8),
             Row(children: [
-              Expanded(child: FilledButton(onPressed: busy ? null : () => _run(() async { await sb().auth.signInWithPassword(email: email.text.trim(), password: pass.text); }), child: const Text('دخول'))),
+              Expanded(child: FilledButton(onPressed: busy ? null : () => _run(() async { await sb().auth.signInWithPassword(email: email.text.trim(), password: pass.text); chooserPending.value = true; }), child: const Text('دخول'))),
               const SizedBox(width: 8),
               Expanded(child: OutlinedButton(onPressed: busy ? null : () => _run(() async {
                 final r = await sb().auth.signUp(email: email.text.trim(), password: pass.text);

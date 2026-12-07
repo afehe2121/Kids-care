@@ -404,3 +404,74 @@ begin
 end $$;
 revoke all on function create_guardian_invite(uuid[],text,text), redeem_guardian_code(text), reset_child_device(uuid) from public, anon;
 grant execute on function create_guardian_invite(uuid[],text,text), redeem_guardian_code(text), reset_child_device(uuid) to authenticated;
+
+-- ===== v2.9: pairing, exit approval, parent PIN =====
+alter table families add column if not exists pin_hash text;
+alter table families add column if not exists pin_fail int not null default 0;
+alter table families add column if not exists pin_lock_until timestamptz;
+create table if not exists pairing_requests (id uuid primary key default gen_random_uuid(), family_id uuid not null references families(id) on delete cascade, kind text not null check (kind in ('pair','exit')), child_id uuid references children(id) on delete cascade, code text not null, used boolean not null default false, created_at timestamptz not null default now());
+alter table pairing_requests enable row level security;
+drop policy if exists pr_sel on pairing_requests;
+create policy pr_sel on pairing_requests for select using (exists(select 1 from family_members m where m.family_id=pairing_requests.family_id and m.user_id=auth.uid()));
+create or replace function my_family() returns uuid language sql stable security definer set search_path=public as $$ select family_id from family_members where user_id=auth.uid() order by role limit 1 $$;
+create or replace function start_pairing() returns void language plpgsql security definer set search_path=public as $$
+declare f uuid := my_family();
+begin
+  if f is null then raise exception 'not allowed'; end if;
+  delete from pairing_requests where family_id=f and kind='pair';
+  insert into pairing_requests(family_id,kind,code) values(f,'pair',lpad((floor(random()*1000000))::int::text,6,'0'));
+end $$;
+create or replace function confirm_pairing(c text, cid uuid) returns text language plpgsql security definer set search_path=public as $$
+declare f uuid := my_family(); r pairing_requests%rowtype;
+begin
+  if f is null or not is_owner(f) or child_family(cid) is distinct from f then raise exception 'not allowed'; end if;
+  select * into r from pairing_requests where family_id=f and kind='pair' and code=c and not used and created_at > now()-interval '10 minutes' for update;
+  if not found then raise exception 'الكود غلط أو انتهى'; end if;
+  update pairing_requests set used=true where id=r.id;
+  return create_child_invite(cid);
+end $$;
+create or replace function child_request_exit() returns void language plpgsql security definer set search_path=public as $$
+declare cid uuid; f uuid;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child'; end if;
+  f := child_family(cid);
+  delete from pairing_requests where child_id=cid and kind='exit';
+  insert into pairing_requests(family_id,kind,child_id,code) values(f,'exit',cid,lpad((floor(random()*1000000))::int::text,6,'0'));
+end $$;
+create or replace function child_confirm_exit(c text) returns boolean language plpgsql security definer set search_path=public as $$
+declare cid uuid; r pairing_requests%rowtype;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child'; end if;
+  select * into r from pairing_requests where child_id=cid and kind='exit' and code=c and not used and created_at > now()-interval '10 minutes' for update;
+  if not found then return false; end if;
+  update pairing_requests set used=true where id=r.id;
+  delete from child_links where user_id=auth.uid();
+  return true;
+end $$;
+create or replace function set_parent_pin(p text) returns void language plpgsql security definer set search_path=public, extensions as $$
+declare f uuid := my_family();
+begin
+  if f is null or not is_owner(f) then raise exception 'not allowed'; end if;
+  if p !~ '^[0-9]{4,8}$' then raise exception 'الرقم السري من ٤ إلى ٨ أرقام'; end if;
+  update families set pin_hash=crypt(p, gen_salt('bf')), pin_fail=0, pin_lock_until=null where id=f;
+end $$;
+create or replace function child_exit_with_pin(p text) returns text language plpgsql security definer set search_path=public, extensions as $$
+declare cid uuid; fa families%rowtype;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child'; end if;
+  select * into fa from families where id=child_family(cid) for update;
+  if fa.pin_hash is null then return 'nopin'; end if;
+  if fa.pin_lock_until is not null and fa.pin_lock_until > now() then return 'locked'; end if;
+  if crypt(p, fa.pin_hash) = fa.pin_hash then
+    update families set pin_fail=0, pin_lock_until=null where id=fa.id;
+    delete from child_links where user_id=auth.uid();
+    return 'ok';
+  end if;
+  update families set pin_lock_until=case when pin_fail+1>=5 then now()+interval '10 minutes' else null end, pin_fail=case when pin_fail+1>=5 then 0 else pin_fail+1 end where id=fa.id;
+  return 'wrong';
+end $$;
+revoke all on function my_family(), start_pairing(), confirm_pairing(text,uuid), child_request_exit(), child_confirm_exit(text), set_parent_pin(text), child_exit_with_pin(text) from public, anon;
+grant execute on function my_family(), start_pairing(), confirm_pairing(text,uuid), child_request_exit(), child_confirm_exit(text), set_parent_pin(text), child_exit_with_pin(text) to authenticated;

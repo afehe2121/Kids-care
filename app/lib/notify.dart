@@ -168,3 +168,11 @@ Future<void> showNotifTest(BuildContext context) async {
             ],
           ));
 }
+
+/// Immediate local notification (used for pairing / exit codes shown to the parent).
+Future<void> notifyNow(String title, String body) async {
+  if (!await _init()) return;
+  try {
+    await _np.show(DateTime.now().millisecondsSinceEpoch % 100000 + 5000, title, body, _d('tasks', 'المهام'));
+  } catch (_) {}
+}

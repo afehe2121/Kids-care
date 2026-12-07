@@ -10,6 +10,7 @@ import 'routines.dart';
 import 'theme.dart';
 import 'notify.dart';
 import 'mgmt.dart';
+import 'lock.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -60,7 +61,7 @@ class _ParentHomeState extends State<ParentHome> with WidgetsBindingObserver, Au
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () => showNotifTest(context)), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
+        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () => showNotifTest(context)), IconButton(tooltip: 'رقم سري للخروج من وضع الطفل', icon: const Icon(Icons.pin), onPressed: () => setParentPin(context)), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addChild, icon: const Icon(Icons.add), label: const Text('طفل')),
         body: FutureBuilder<List<dynamic>>(
           future: _load(),
@@ -70,6 +71,7 @@ class _ParentHomeState extends State<ParentHome> with WidgetsBindingObserver, Au
             if (s.data!.isEmpty) return const Center(child: Text('أضف أول طفل من الزر تحت'));
             scheduleAll(city: ((s.data!.first['city'] ?? 'jeddah') as String), tasks: const []);
             return ListView(children: [
+              const PendingRequests(),
               for (final ch in s.data!)
                 ListTile(
                   leading: CircleAvatar(child: Text('${ch['avatar'] ?? '🧒'}', style: const TextStyle(fontSize: 22))),
