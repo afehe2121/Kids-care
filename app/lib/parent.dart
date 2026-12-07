@@ -7,6 +7,7 @@ import 'code_lab.dart';
 import 'learn.dart';
 import 'videos.dart';
 import 'routines.dart';
+import 'theme.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -214,6 +215,7 @@ class _ChildDetailState extends State<ChildDetail> {
               ]))),
               Card(child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
                 const Text('مدينة مواقيت الصلاة: '),
+                PopupMenuButton<String>(tooltip: 'ثيم الطفل', icon: const Icon(Icons.palette), onSelected: (v) async { await sb().from('children').update({'theme': v}).eq('id', id); if (mounted) toast(context, 'اتغير الثيم'); }, itemBuilder: (_) => [for (final t in kThemes.values) PopupMenuItem(value: t.id, child: Text(t.name))]),
                 DropdownButton<String>(value: cities.containsKey(city) ? city : 'jeddah', items: [for (final e in cities.entries) DropdownMenuItem(value: e.key, child: Text(e.value[0] as String))], onChanged: (v) async { await sb().from('children').update({'city': v}).eq('id', id); setState(() {}); }),
               ]))),
               Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(prayers.entries.map((e) => '${e.value} ${hm(times[e.key]!)}').join('  •  '), style: const TextStyle(fontSize: 13)))),

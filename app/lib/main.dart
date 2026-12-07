@@ -5,6 +5,7 @@ import 'config.dart';
 import 'parent.dart';
 import 'child.dart';
 import 'share.dart';
+import 'theme.dart';
 
 final sb = () => Supabase.instance.client;
 /// Bump to make the Gate re-check the user's role (after creating a family or redeeming a code).
@@ -20,7 +21,7 @@ Future<void> main() async {
 class KidsMissionApp extends StatelessWidget {
   const KidsMissionApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(valueListenable: themeId, builder: (c, tid, _) => MaterialApp(
         navigatorKey: navKey,
         title: 'إدارة الأولاد',
         debugShowCheckedModeBanner: false,
@@ -31,9 +32,9 @@ class KidsMissionApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        theme: ThemeData(colorSchemeSeed: const Color(0xFF1F7A6D), useMaterial3: true),
+        theme: themeFor(tid),
         home: const Gate(),
-      );
+      ));
 }
 
 /// Decides which screen to show: welcome, parent home, or child home.

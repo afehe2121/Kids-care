@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'main.dart';
+import 'theme.dart';
 
 /// Ready-made routine packs. Each item becomes a daily recurring task for the child.
 /// [title, kind, minutes, points, from, to]
@@ -88,11 +89,13 @@ class RoutinePacks extends StatelessWidget {
       );
 }
 
-/// Weekly chart: tasks (rows) x days (columns, Saturday first) with ticks and totals.
+/// Weekly chart: colourful card per task with seven day circles (Saturday first), daily totals and a weekly hero badge.
 class WeeklyChart extends StatelessWidget {
   final String childId;
-  const WeeklyChart({super.key, required this.childId});
+  final String? themeOverride;
+  const WeeklyChart({super.key, required this.childId, this.themeOverride});
   static const dn = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+  static const pastel = [Color(0xFFFFD6E0), Color(0xFFFFE3C2), Color(0xFFFFF3B0), Color(0xFFD4F5D0), Color(0xFFCDEBFF), Color(0xFFE3D5FF), Color(0xFFFFD9F2)];
 
   @override
   Widget build(BuildContext context) {
@@ -100,47 +103,113 @@ class WeeklyChart extends StatelessWidget {
     final today = DateTime(n.year, n.month, n.day);
     final ws = today.subtract(Duration(days: (today.weekday + 1) % 7)); // Saturday
     final startIso = ws.toUtc().toIso8601String();
-    return Scaffold(
-      appBar: AppBar(title: const Text('جدول الأسبوع')),
-      body: FutureBuilder<List>(
-        future: (() async => (await sb().from('tasks').select('title,status,points,starts_at,created_at').eq('child_id', childId).or('starts_at.gte.$startIso,and(starts_at.is.null,created_at.gte.$startIso)')) as List)(),
-        builder: (c, s) {
-          if (!s.hasData) return const Center(child: CircularProgressIndicator());
-          final titles = <String>[];
-          final cell = <String, Map<int, String>>{};
-          var pts = 0, done = 0, total = 0;
-          for (final t in s.data!) {
-            final d = DateTime.parse(t['starts_at'] ?? t['created_at']).toLocal();
-            final idx = DateTime(d.year, d.month, d.day).difference(ws).inDays;
-            if (idx < 0 || idx > 6) continue;
-            final ti = t['title'] as String;
-            if (!titles.contains(ti)) titles.add(ti);
-            final cur = cell.putIfAbsent(ti, () => {});
-            total++;
-            if (t['status'] == 'done') { done++; pts += (t['points'] as int); cur[idx] = 'done'; } else if (cur[idx] != 'done') { cur[idx] = t['status'] == 'missed' ? 'missed' : 'todo'; }
-          }
-          if (titles.isEmpty) return const Center(child: Text('مفيش مهام الأسبوع ده لسه'));
-          final hero = total > 0 && done / total >= 0.8;
-          return ListView(padding: const EdgeInsets.all(8), children: [
-            Card(color: hero ? Colors.amber.shade100 : null, child: Padding(padding: const EdgeInsets.all(12), child: Text(hero ? '🏆 بطل الأسبوع! أنجز $done من $total مهمة وكسب $pts نقطة' : 'أنجز $done من $total مهمة • $pts نقطة هذا الأسبوع (بطل الأسبوع يحتاج ٨٠٪)', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)))),
-            SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-              columnSpacing: 10, headingRowHeight: 40, dataRowMinHeight: 40,
-              columns: [const DataColumn(label: Text('المهمة')), for (var i = 0; i < 7; i++) DataColumn(label: Text(dn[i], style: TextStyle(fontSize: 12, fontWeight: ws.add(Duration(days: i)) == today ? FontWeight.bold : FontWeight.normal)))],
-              rows: [
-                for (final t in titles)
-                  DataRow(cells: [
-                    DataCell(SizedBox(width: 150, child: Text(t, style: const TextStyle(fontSize: 12)))),
-                    for (var i = 0; i < 7; i++) DataCell(Center(child: Text({'done': '✅', 'missed': '❌', 'todo': '⬜'}[cell[t]?[i]] ?? '', style: const TextStyle(fontSize: 18)))),
-                  ]),
-                DataRow(cells: [
-                  const DataCell(Text('المجموع', style: TextStyle(fontWeight: FontWeight.bold))),
-                  for (var i = 0; i < 7; i++) DataCell(Center(child: Text('${titles.where((t) => cell[t]?[i] == 'done').length}', style: const TextStyle(fontWeight: FontWeight.bold)))),
-                ]),
-              ],
-            )),
-          ]);
-        },
-      ),
+    return FutureBuilder<List>(
+      future: (() async => [
+            (await sb().from('tasks').select('title,status,points,starts_at,created_at').eq('child_id', childId).or('starts_at.gte.$startIso,and(starts_at.is.null,created_at.gte.$startIso)')) as List,
+            (await sb().from('children').select('name,theme').eq('id', childId).single()),
+          ])(),
+      builder: (c, s) {
+        final t = kt(s.hasData ? (s.data![1] as Map)['theme'] as String? : themeOverride);
+        return Theme(
+          data: themeFor(t.id),
+          child: Scaffold(
+            appBar: AppBar(title: const Text('جدول الأسبوع')),
+            body: !s.hasData ? const Center(child: CircularProgressIndicator()) : _body(context, t, (s.data![0] as List), '${(s.data![1] as Map)['name']}', ws, today),
+          ),
+        );
+      },
     );
+  }
+
+  static Widget body(BuildContext context, KT t, List tasks, String name, DateTime ws, DateTime today) => WeeklyChart(childId: '')._body(context, t, tasks, name, ws, today);
+
+  Widget _body(BuildContext context, KT t, List tasks, String name, DateTime ws, DateTime today) {
+    final titles = <String>[];
+    final cell = <String, Map<int, String>>{};
+    var pts = 0, done = 0, total = 0;
+    for (final x in tasks) {
+      final d = DateTime.parse(x['starts_at'] ?? x['created_at']).toLocal();
+      final idx = DateTime(d.year, d.month, d.day).difference(ws).inDays;
+      if (idx < 0 || idx > 6) continue;
+      final ti = x['title'] as String;
+      if (!titles.contains(ti)) titles.add(ti);
+      final cur = cell.putIfAbsent(ti, () => {});
+      total++;
+      if (x['status'] == 'done') { done++; pts += (x['points'] as int); cur[idx] = 'done'; } else if (cur[idx] != 'done') { cur[idx] = x['status'] == 'missed' ? 'missed' : 'todo'; }
+    }
+    final hero = total > 0 && done / total >= 0.8;
+    final todayIdx = today.difference(ws).inDays;
+    return Backdrop(t: t, child: ListView(padding: const EdgeInsets.all(12), children: [
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: [t.c1, t.c2]), borderRadius: BorderRadius.circular(26)),
+        child: Row(children: [
+          Container(width: 64, height: 64, alignment: Alignment.center, decoration: BoxDecoration(color: Colors.white24, shape: BoxShape.circle), child: Text(t.mascot, style: const TextStyle(fontSize: 38))),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('جدول أبطال ${name.isEmpty ? 'البيت' : name}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+            Text('أنجز $done من $total • $pts نقطة', style: const TextStyle(color: Colors.white)),
+          ])),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: hero ? const LinearGradient(colors: [Color(0xFFFFE082), Color(0xFFFFB300)]) : null,
+          color: hero ? null : Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.amber, width: 2),
+        ),
+        child: Row(children: [
+          Text(hero ? '🏅' : '🎯', style: const TextStyle(fontSize: 40)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(hero ? '${t.words['hero']} الأسبوع! شكراً لك يا بطل 💛' : 'كمّل ${total == 0 ? '' : '(${(total * 0.8).ceil() - done > 0 ? (total * 0.8).ceil() - done : 0} مهمة كمان) '}عشان تبقى ${t.words['hero']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      // day header
+      Row(children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(color: pastel[i], borderRadius: BorderRadius.circular(12), border: i == todayIdx ? Border.all(color: t.c1, width: 2.5) : null),
+            child: Text(dn[i].replaceAll('ال', ''), textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: i == todayIdx ? FontWeight.bold : FontWeight.w500)),
+          )),
+      ]),
+      if (titles.isEmpty) const Padding(padding: EdgeInsets.all(30), child: Center(child: Text('مفيش مهام الأسبوع ده لسه', style: TextStyle(fontSize: 16)))),
+      for (final ti in titles)
+        Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: Colors.black.withOpacity(.06), blurRadius: 6, offset: const Offset(0, 2))]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 6), child: Text(ti, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
+            Row(children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(child: Container(
+                  height: 38, margin: const EdgeInsets.symmetric(horizontal: 2),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: cell[ti]?[i] == 'done' ? pastel[i] : pastel[i].withOpacity(.35), borderRadius: BorderRadius.circular(12)),
+                  child: Text({'done': '⭐', 'missed': '✖️', 'todo': ''}[cell[ti]?[i]] ?? '', style: const TextStyle(fontSize: 20)),
+                )),
+            ]),
+          ]),
+        ),
+      const SizedBox(height: 8),
+      Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: t.c1.withOpacity(.1), borderRadius: BorderRadius.circular(18)),
+        child: Row(children: [
+          for (var i = 0; i < 7; i++)
+            Expanded(child: Column(children: [
+              const Text('إنجاز', style: TextStyle(fontSize: 9, color: Colors.grey)),
+              Text('${titles.where((x) => cell[x]?[i] == 'done').length}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: t.c1)),
+            ])),
+        ]),
+      ),
+      const SizedBox(height: 20),
+    ]));
   }
 }

@@ -353,3 +353,15 @@ end $$;
 revoke all on function complete_activity(text) from public, anon;
 grant execute on function complete_activity(text) to authenticated;
 grant select,insert,update,delete on all tables in schema public to authenticated;
+
+-- v2.6 child can switch own theme
+create or replace function set_my_theme(t text) returns void language plpgsql security definer set search_path=public as $$
+declare cid uuid;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child device'; end if;
+  if t not in ('space','cars','animals','cartoon') then raise exception 'bad theme'; end if;
+  update children set theme=t where id=cid;
+end $$;
+revoke all on function set_my_theme(text) from public, anon;
+grant execute on function set_my_theme(text) to authenticated;

@@ -8,6 +8,7 @@ import 'code_lab.dart';
 import 'notify.dart';
 import 'learn.dart';
 import 'videos.dart';
+import 'theme.dart';
 import 'routines.dart';
 
 const themeWords = {
@@ -39,6 +40,7 @@ class _ChildHomeState extends State<ChildHome> {
 
   @override
   void dispose() {
+    themeId.value = 'default';
     _tick?.cancel();
     _focus?.cancel();
     super.dispose();
@@ -115,26 +117,18 @@ class _ChildHomeState extends State<ChildHome> {
           if (s.hasError) return Scaffold(body: Center(child: Text('${s.error}')));
           if (!s.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
           final ch = s.data![0], tasks = s.data![1] as List, done = (s.data![2] as List).map((e) => e['prayer']).toSet();
-          final w = themeWords[ch['theme']] ?? themeWords['space']!;
+          final tk = kt(ch['theme'] as String?);
+          final w = tk.words;
+          if (themeId.value != tk.id) WidgetsBinding.instance.addPostFrameCallback((_) => themeId.value = tk.id);
           final times = todayPrayerTimes((ch['city'] ?? 'jeddah') as String);
           final doneCount = tasks.where((t) => t['status'] == 'done').length;
           final ratio = tasks.isEmpty ? 0.0 : doneCount / tasks.length;
           return Scaffold(
-            appBar: AppBar(title: Text('أهلاً ${ch['name']}'), actions: [IconButton(tooltip: 'جدولي', icon: const Icon(Icons.grid_on), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WeeklyChart(childId: ch['id']))).then((_) => _reload())), IconButton(tooltip: 'كرتون', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChildVideos(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تعلّم', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LearnHub(child: ch))).then((_) => _reload())), IconButton(tooltip: 'برمجة', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CodeLab(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تمارين', icon: const Icon(Icons.sports_gymnastics), onPressed: () => openExerciseLibrary(context).then((_) => _reload())), IconButton(icon: const Icon(Icons.refresh), onPressed: _reload), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
+            appBar: AppBar(title: Text('${tk.mascot} ${ch['name']}'), actions: [IconButton(tooltip: 'الثيم', icon: const Icon(Icons.palette), onPressed: () async { final p = await pickTheme(context, tk.id); if (p != null) { try { await sb().rpc('set_my_theme', params: {'t': p}); themeId.value = p; _reload(); } catch (e) { if (mounted) toast(context, '$e'); } } }), IconButton(tooltip: 'جدولي', icon: const Icon(Icons.grid_on), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WeeklyChart(childId: ch['id']))).then((_) => _reload())), IconButton(tooltip: 'كرتون', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChildVideos(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تعلّم', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LearnHub(child: ch))).then((_) => _reload())), IconButton(tooltip: 'برمجة', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CodeLab(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تمارين', icon: const Icon(Icons.sports_gymnastics), onPressed: () => openExerciseLibrary(context).then((_) => _reload())), IconButton(icon: const Icon(Icons.refresh), onPressed: _reload), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
             floatingActionButton: FloatingActionButton.extended(onPressed: () => _suggest(ch['id']), icon: const Icon(Icons.lightbulb), label: Text('اقترح ${w['task']}')),
-            body: ListView(padding: const EdgeInsets.all(12), children: [
+            body: Backdrop(t: tk, child: ListView(padding: const EdgeInsets.all(12), children: [
               if (_due != null) Card(color: Colors.amber.shade200, child: ListTile(leading: const Icon(Icons.alarm), title: Text(_due!))),
-              Card(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(children: [
-                        Text('${w['points']}: ${ch['fuel']}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 10),
-                        LinearProgressIndicator(value: ratio, minHeight: 10, borderRadius: BorderRadius.circular(8)),
-                        const SizedBox(height: 6),
-                        Text('خلصت $doneCount من ${tasks.length} النهاردة'),
-                      ]))),
+              HeroCard(t: tk, name: '${ch['name']}', points: (ch['fuel'] as num).toInt(), done: doneCount, total: tasks.length),
               Card(
                   child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -160,13 +154,13 @@ class _ChildHomeState extends State<ChildHome> {
               Padding(padding: const EdgeInsets.all(8), child: Text('${w['task']}ات اليوم', style: const TextStyle(fontWeight: FontWeight.bold))),
               if (tasks.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('مفيش مهام النهاردة، يوم جميل!')),
               for (final t in tasks)
-                CheckboxListTile(
+                Card(child: CheckboxListTile(
                   value: t['status'] == 'done',
                   title: Text(t['title']),
                   subtitle: Text('${t['starts_at'] != null ? '${_clock(t['starts_at'])} • ' : ''}${t['points']} ${w['points']}${t['minutes'] != null ? ' • ${t['minutes']} دقيقة' : ''}'),
                   onChanged: t['status'] == 'done' ? null : (_) async { await sb().from('tasks').update({'status': 'done'}).eq('id', t['id']); _reload(); },
-                ),
-            ]),
+                )),
+            ])),
           );
         },
       );
