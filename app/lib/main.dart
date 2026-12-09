@@ -150,7 +150,7 @@ class _WelcomeState extends State<Welcome> {
           ] else
             ...[FilledButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('create_family', params: {'fname': 'عائلتي'}); refreshGate.value++; }), child: const Text('إنشاء العائلة')), const SizedBox(height: 8),
             const Text('أو عندي كود دعوة ولي أمر', style: TextStyle(fontWeight: FontWeight.bold)),
-            TextField(controller: code, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'كود الدعوة')),
+            TextField(controller: code, keyboardType: TextInputType.number, maxLength: 8, decoration: const InputDecoration(labelText: 'كود الدعوة')),
             OutlinedButton(onPressed: busy ? null : () => _run(() async { await sb().rpc('redeem_guardian_code', params: {'c': code.text.trim()}); refreshGate.value++; }), child: const Text('انضم كولي أمر')),
           ],
           const Divider(height: 40),
@@ -158,7 +158,7 @@ class _WelcomeState extends State<Welcome> {
         if (!signed || widget.needsSetup) ...[
           const Text('أنا طفل (معايا كود من بابا)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          TextField(controller: code, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'الكود (٦ أرقام)')),
+          TextField(controller: code, keyboardType: TextInputType.number, maxLength: 8, decoration: const InputDecoration(labelText: 'الكود (٨ أرقام)')),
           FilledButton.tonal(onPressed: busy ? null : () => _run(() async {
             if (sb().auth.currentUser == null) await sb().auth.signInAnonymously();
             await sb().rpc('redeem_child_code', params: {'c': code.text.trim()});

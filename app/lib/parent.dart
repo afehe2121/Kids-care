@@ -186,7 +186,7 @@ class _ChildDetailState extends State<ChildDetail> with WidgetsBindingObserver, 
     try {
       final code = await sb().rpc('create_child_invite', params: {'cid': id});
       if (!mounted) return;
-      showDialog(context: context, builder: (c) => AlertDialog(title: const Text('كود الطفل'), content: Text('$code\nيصلح 24 ساعة ولمرة واحدة. الطفل يفتح التطبيق ويكتب الكود.', style: const TextStyle(fontSize: 18)), actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('تم'))]));
+      showDialog(context: context, builder: (c) => AlertDialog(title: const Text('كود الطفل'), content: Text('$code\nيصلح ساعتين ولمرة واحدة. الطفل يفتح التطبيق ويكتب الكود.', style: const TextStyle(fontSize: 18)), actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('تم'))]));
     } catch (e) {
       if (mounted) toast(context, '$e');
     }

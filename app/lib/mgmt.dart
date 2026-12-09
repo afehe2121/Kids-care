@@ -61,7 +61,7 @@ Future<void> showChildMenu(BuildContext context, Map ch, VoidCallback changed) a
     item(Icons.qr_code, 'كود دخول جديد للطفل', () async {
       try {
         final code = await sb().rpc('create_child_invite', params: {'cid': id});
-        if (context.mounted) showDialog(context: context, builder: (d) => AlertDialog(title: const Text('كود الطفل'), content: Text('$code\nيصلح 24 ساعة ولمرة واحدة.', style: const TextStyle(fontSize: 20)), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تم'))]));
+        if (context.mounted) showDialog(context: context, builder: (d) => AlertDialog(title: const Text('كود الطفل'), content: Text('$code\nيصلح ساعتين ولمرة واحدة.', style: const TextStyle(fontSize: 20)), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تم'))]));
       } catch (e) {
         if (context.mounted) toast(context, '$e');
       }
@@ -129,7 +129,7 @@ Future<void> inviteGuardian(BuildContext context, String cid) async {
   if (ok != true) return;
   try {
     final code = await sb().rpc('create_guardian_invite', params: {'cids': [cid], 'acc': acc, 'rel': rel});
-    if (context.mounted) await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('كود الدعوة'), content: Text('$code\nيصلح 24 ساعة ولمرة واحدة.\nالشخص يفتح التطبيق، يعمل حساب بالإيميل، وبعدين يختار «عندي كود دعوة».', style: const TextStyle(fontSize: 16)), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تم'))]));
+    if (context.mounted) await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('كود الدعوة'), content: Text('$code\nيصلح ساعتين ولمرة واحدة.\nالشخص يفتح التطبيق، يعمل حساب بالإيميل، وبعدين يختار «عندي كود دعوة».', style: const TextStyle(fontSize: 16)), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تم'))]));
   } catch (e) {
     if (context.mounted) toast(context, '$e');
   }

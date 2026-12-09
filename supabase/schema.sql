@@ -504,3 +504,50 @@ begin
 end $$;
 revoke all on function set_my_goal(uuid), give_reward(uuid,uuid) from public, anon;
 grant execute on function set_my_goal(uuid), give_reward(uuid,uuid) to authenticated;
+
+-- ===== v3.1: security hardening =====
+-- security hardening (OWASP A01/A06)
+revoke execute on function child_access(uuid), child_family(uuid), is_owner(uuid), my_family() from public, anon;
+grant execute on function child_access(uuid), child_family(uuid), is_owner(uuid), my_family() to authenticated;
+alter table pairing_requests add column if not exists fails int not null default 0;
+create or replace function child_confirm_exit(c text) returns boolean language plpgsql security definer set search_path=public as $$
+declare cid uuid; r pairing_requests%rowtype;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child'; end if;
+  select * into r from pairing_requests where child_id=cid and kind='exit' and not used and created_at > now()-interval '10 minutes' order by created_at desc limit 1 for update;
+  if not found then return false; end if;
+  if r.code <> c then
+    update pairing_requests set fails=fails+1, used=(fails+1>=5) where id=r.id;
+    return false;
+  end if;
+  update pairing_requests set used=true where id=r.id;
+  delete from child_links where user_id=auth.uid();
+  return true;
+end $$;
+-- longer one-time invite codes (8 digits) for child and guardian invites
+create or replace function create_child_invite(cid uuid) returns text language plpgsql security definer set search_path=public as $$
+declare c text; f uuid;
+begin
+  f := child_family(cid);
+  if f is null or not is_owner(f) then raise exception 'not allowed'; end if;
+  delete from invites where child_id=cid and kind='child' and used=false;
+  loop
+    c := lpad((floor(random()*100000000))::int::text,8,'0');
+    exit when not exists(select 1 from invites where code=c);
+  end loop;
+  insert into invites(code,family_id,kind,child_id,approved,expires_at) values(c,f,'child',cid,true,now()+interval '2 hours');
+  return c;
+end $$;
+create or replace function create_guardian_invite(cids uuid[], acc text, rel text) returns text language plpgsql security definer set search_path=public as $$
+declare c text; f uuid; x uuid;
+begin
+  if acc not in ('view','add','full') then raise exception 'bad access'; end if;
+  if cids is null or array_length(cids,1) is null then raise exception 'اختر طفل'; end if;
+  f := child_family(cids[1]);
+  if f is null or not is_owner(f) then raise exception 'not allowed'; end if;
+  foreach x in array cids loop if child_family(x) is distinct from f then raise exception 'not allowed'; end if; end loop;
+  loop c := lpad((floor(random()*100000000))::int::text,8,'0'); exit when not exists(select 1 from invites where code=c); end loop;
+  insert into invites(code,family_id,kind,relation,access,child_ids,approved,expires_at) values(c,f,'guardian',rel,acc,cids,true,now()+interval '2 hours');
+  return c;
+end $$;
