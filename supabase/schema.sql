@@ -475,3 +475,32 @@ begin
 end $$;
 revoke all on function my_family(), start_pairing(), confirm_pairing(text,uuid), child_request_exit(), child_confirm_exit(text), set_parent_pin(text), child_exit_with_pin(text) from public, anon;
 grant execute on function my_family(), start_pairing(), confirm_pairing(text,uuid), child_request_exit(), child_confirm_exit(text), set_parent_pin(text), child_exit_with_pin(text) to authenticated;
+
+-- ===== v3.0: child goal, give reward =====
+create table if not exists child_goal (child_id uuid primary key references children(id) on delete cascade, reward_id uuid references rewards(id) on delete set null);
+alter table child_goal enable row level security;
+drop policy if exists cg_sel on child_goal;
+create policy cg_sel on child_goal for select using (child_access(child_id) is not null);
+create or replace function set_my_goal(rid uuid) returns void language plpgsql security definer set search_path=public as $$
+declare cid uuid;
+begin
+  select child_id into cid from child_links where user_id=auth.uid();
+  if cid is null then raise exception 'not a child'; end if;
+  if rid is not null and not exists(select 1 from rewards where id=rid and family_id=child_family(cid)) then raise exception 'not allowed'; end if;
+  insert into child_goal(child_id,reward_id) values(cid,rid) on conflict (child_id) do update set reward_id=excluded.reward_id;
+end $$;
+create or replace function give_reward(cid uuid, rid uuid) returns int language plpgsql security definer set search_path=public as $$
+declare r rewards%rowtype; f int;
+begin
+  if not is_owner(child_family(cid)) then raise exception 'not allowed'; end if;
+  select * into r from rewards where id=rid and family_id=child_family(cid);
+  if not found then raise exception 'الجائزة مش موجودة'; end if;
+  select fuel into f from children where id=cid for update;
+  if f < r.cost then raise exception 'النقاط مش كفاية'; end if;
+  update children set fuel=fuel-r.cost where id=cid;
+  insert into point_ledger(child_id,delta,reason) values(cid,-r.cost,'جائزة: '||r.title);
+  update child_goal set reward_id=null where child_id=cid and reward_id=rid;
+  return f-r.cost;
+end $$;
+revoke all on function set_my_goal(uuid), give_reward(uuid,uuid) from public, anon;
+grant execute on function set_my_goal(uuid), give_reward(uuid,uuid) to authenticated;

@@ -11,6 +11,7 @@ import 'theme.dart';
 import 'notify.dart';
 import 'mgmt.dart';
 import 'lock.dart';
+import 'rewards_admin.dart';
 
 const kinds = {'study': 'مذاكرة', 'homework': 'واجب', 'prayer': 'صلاة', 'sport': 'رياضة', 'chore': 'مهمة بيت', 'other': 'أخرى'};
 const prayers = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'};
@@ -61,7 +62,7 @@ class _ParentHomeState extends State<ParentHome> with WidgetsBindingObserver, Au
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () => showNotifTest(context)), IconButton(tooltip: 'رقم سري للخروج من وضع الطفل', icon: const Icon(Icons.pin), onPressed: () => setParentPin(context)), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
+        appBar: AppBar(title: const Text('أولادي'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () => showNotifTest(context)), IconButton(tooltip: 'الجوائز', icon: const Icon(Icons.card_giftcard), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RewardsAdmin()))), IconButton(tooltip: 'رقم سري للخروج من وضع الطفل', icon: const Icon(Icons.pin), onPressed: () => setParentPin(context)), IconButton(icon: const Icon(Icons.logout), onPressed: () => sb().auth.signOut())]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addChild, icon: const Icon(Icons.add), label: const Text('طفل')),
         body: FutureBuilder<List<dynamic>>(
           future: _load(),
