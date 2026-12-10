@@ -24,3 +24,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/ex/
+    - assets/fonts/Noto-LICENSE.txt
+  fonts:
+    - family: NotoSansArabic
+      fonts:
+        - asset: assets/fonts/NotoSansArabic-Regular.ttf
+        - asset: assets/fonts/NotoSansArabic-Bold.ttf
+          weight: 700

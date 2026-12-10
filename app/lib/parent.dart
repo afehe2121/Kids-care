@@ -7,6 +7,7 @@ import 'code_lab.dart';
 import 'learn.dart';
 import 'videos.dart';
 import 'routines.dart';
+import 'health.dart';
 import 'theme.dart';
 import 'notify.dart';
 import 'mgmt.dart';
@@ -194,7 +195,7 @@ class _ChildDetailState extends State<ChildDetail> with WidgetsBindingObserver, 
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.child['name']), actions: [IconButton(tooltip: 'جدول الأسبوع', icon: const Icon(Icons.grid_on), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WeeklyChart(childId: id)))), IconButton(tooltip: 'حزم جاهزة', icon: const Icon(Icons.auto_awesome), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoutinePacks(childId: id)))), IconButton(tooltip: 'فيديوهات معتمدة', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VideosAdmin(childId: id)))), IconButton(tooltip: 'ركن التعلّم (تجربة)', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LearnHub()))), IconButton(tooltip: 'معمل البرمجة (تجربة)', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CodeLab()))), IconButton(tooltip: 'كود دخول الطفل', icon: const Icon(Icons.qr_code), onPressed: _code)]),
+        appBar: AppBar(title: Text(widget.child['name']), actions: [IconButton(tooltip: 'جدول الأسبوع', icon: const Icon(Icons.grid_on), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WeeklyChart(childId: id)))), IconButton(tooltip: 'حزم جاهزة', icon: const Icon(Icons.auto_awesome), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoutinePacks(childId: id, themeId: widget.child['theme'] as String?)))), IconButton(tooltip: 'فيديوهات معتمدة', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VideosAdmin(childId: id)))), IconButton(tooltip: 'ركن التعلّم (تجربة)', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LearnHub()))), IconButton(tooltip: 'معمل البرمجة (تجربة)', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CodeLab()))), IconButton(tooltip: 'كود دخول الطفل', icon: const Icon(Icons.qr_code), onPressed: _code)]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addTask, icon: const Icon(Icons.add_task), label: const Text('مهمة')),
         body: FutureBuilder<List<List<dynamic>>>(
           future: () async {
@@ -217,6 +218,13 @@ class _ChildDetailState extends State<ChildDetail> with WidgetsBindingObserver, 
             final weekPts = week.fold<int>(0, (a, e) => a + (e['delta'] as int)), doneToday = tasks.where((t) => t['status'] == 'done').length;
             final times = todayPrayerTimes(city);
             return ListView(padding: const EdgeInsets.all(12), children: [
+              Card(child: ListTile(
+                leading: const Icon(Icons.water_drop_outlined),
+                title: const Text('مستكشف الصحة'),
+                subtitle: const Text('تابع العادات اللي طفلك سجّلها'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HealthPage(childId: id, childTheme: kt(widget.child['theme'] as String?), readOnly: true))),
+              )),
               Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('ملخص الأسبوع', style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),

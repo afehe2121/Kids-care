@@ -12,6 +12,8 @@ import 'learn.dart';
 import 'videos.dart';
 import 'theme.dart';
 import 'routines.dart';
+import 'study_timer.dart';
+import 'health.dart';
 
 const themeWords = {
   'space': {'task': 'مهمة', 'points': 'وقود'},
@@ -33,8 +35,6 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver, Auto
   Timer? _tick;
   String? _due; // in-app reminder text
   List _tasks = [];
-  Timer? _focus;
-  int _left = 0, _total = 0;
 
   @override
   void initState() {
@@ -46,7 +46,6 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver, Auto
   void dispose() {
     themeId.value = 'default';
     _tick?.cancel();
-    _focus?.cancel();
     super.dispose();
   }
 
@@ -69,7 +68,7 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver, Auto
     final pr = await sb().from('prayer_log').select().eq('child_id', ch['id']).eq('day', today);
     _tasks = tasks;
     scheduleAll(city: (ch['city'] ?? 'jeddah') as String, tasks: tasks);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkDue());
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _checkDue(); });
     return [ch, tasks, pr];
   }
 
@@ -78,26 +77,19 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver, Auto
     return age <= 8 ? 10 : (age <= 12 ? 20 : 25); // shorter focus blocks for younger children
   }
 
-  void _startFocus(Map ch) {
-    final m = _focusMinutes(ch);
-    setState(() { _total = m * 60; _left = m * 60; });
-    _focus?.cancel();
-    _focus = Timer.periodic(const Duration(seconds: 1), (t) async {
-      if (_left <= 1) {
-        t.cancel();
-        setState(() => _left = 0);
-        try {
-          final p = await sb().rpc('complete_focus', params: {'m': m});
-          try { await sb().rpc('complete_activity', params: {'a': 'focus'}); _reload(); } catch (_) {}
-          if (mounted) toast(context, p == 0 ? 'أحسنت! خلصت الجلسة (وصلت للحد اليومي للنقاط)' : 'أحسنت! خلصت جلسة تركيز وكسبت $p نقطة');
-        } catch (e) {
-          if (mounted) toast(context, '$e');
-        }
-        if (mounted) _reload();
-      } else {
-        setState(() => _left--);
-      }
-    });
+  Future<String> _finishFocus(int minutes) async {
+    final points = await sb().rpc('complete_focus', params: {'m': minutes});
+    var syncedTask = true;
+    try {
+      await sb().rpc('complete_activity', params: {'a': 'focus'});
+    } catch (_) {
+      syncedTask = false;
+    }
+    if (mounted) _reload();
+    final message = points == 0
+        ? 'أحسنت! خلّصت الجلسة. وصلت للحد اليومي لنقاط التركيز.'
+        : 'أحسنت! خلّصت الجلسة وكسبت $points نقطة.';
+    return syncedTask ? message : '$message المهمة المرتبطة ما اتحدّثتش.';
   }
 
   Future<void> _suggest(String childId) async {
@@ -118,7 +110,7 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver, Auto
   Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
         future: _f,
         builder: (c, s) {
-          if (s.hasError) return Scaffold(body: Center(child: Text('${s.error}')));
+          if (s.hasError) return Scaffold(body: Center(child: FilledButton(onPressed: _reload, child: const Text('محاولة تحميل الصفحة تاني'))));
           if (!s.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
           final ch = s.data![0], tasks = s.data![1] as List, done = (s.data![2] as List).map((e) => e['prayer']).toSet();
           final tk = kt(ch['theme'] as String?);
@@ -126,26 +118,20 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver, Auto
           if (themeId.value != tk.id) WidgetsBinding.instance.addPostFrameCallback((_) => themeId.value = tk.id);
           final times = todayPrayerTimes((ch['city'] ?? 'jeddah') as String);
           final doneCount = tasks.where((t) => t['status'] == 'done').length;
-          final ratio = tasks.isEmpty ? 0.0 : doneCount / tasks.length;
           return Scaffold(
             appBar: AppBar(title: Text('${tk.mascot} ${ch['name']}'), actions: [IconButton(tooltip: 'تجربة الإشعارات', icon: const Icon(Icons.notifications_active), onPressed: () => showNotifTest(context)), IconButton(tooltip: 'الثيم', icon: const Icon(Icons.palette), onPressed: () async { final p = await pickTheme(context, tk.id); if (p != null) { try { await sb().rpc('set_my_theme', params: {'t': p}); themeId.value = p; _reload(); } catch (e) { if (mounted) toast(context, '$e'); } } }), IconButton(tooltip: 'شجرتي وجوائزي', icon: const Icon(Icons.park), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GrowthPage(child: ch)))), IconButton(tooltip: 'جدولي', icon: const Icon(Icons.grid_on), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WeeklyChart(childId: ch['id']))).then((_) => _reload())), IconButton(tooltip: 'كرتون', icon: const Icon(Icons.ondemand_video), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChildVideos(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تعلّم', icon: const Icon(Icons.school), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LearnHub(child: ch))).then((_) => _reload())), IconButton(tooltip: 'برمجة', icon: const Icon(Icons.extension), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CodeLab(child: ch))).then((_) => _reload())), IconButton(tooltip: 'تمارين', icon: const Icon(Icons.sports_gymnastics), onPressed: () => openExerciseLibrary(context).then((_) => _reload())), IconButton(icon: const Icon(Icons.refresh), onPressed: _reload), IconButton(tooltip: 'خروج (بإذن ولي الأمر)', icon: const Icon(Icons.lock), onPressed: () => childExit(context))]),
             floatingActionButton: FloatingActionButton.extended(onPressed: () => _suggest(ch['id']), icon: const Icon(Icons.lightbulb), label: Text('اقترح ${w['task']}')),
             body: Backdrop(t: tk, child: ListView(padding: const EdgeInsets.all(12), children: [
-              if (_due != null) Card(color: Colors.amber.shade200, child: ListTile(leading: const Icon(Icons.alarm), title: Text(_due!))),
+              _due == null ? const SizedBox.shrink() : Card(color: Colors.amber.shade200, child: ListTile(leading: const Icon(Icons.alarm), title: Text(_due!))),
               HeroCard(t: tk, name: '${ch['name']}', points: (ch['fuel'] as num).toInt(), done: doneCount, total: tasks.length),
-              Card(
-                  child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: _left > 0
-                          ? Column(children: [
-                              Text('تركيز... ${(_left ~/ 60).toString().padLeft(2, '0')}:${(_left % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 26)),
-                              LinearProgressIndicator(value: 1 - _left / _total),
-                              TextButton(onPressed: () { _focus?.cancel(); setState(() => _left = 0); }, child: const Text('إيقاف')),
-                            ])
-                          : Row(children: [
-                              Expanded(child: Text('جلسة تركيز ${_focusMinutes(ch)} دقيقة (بدون موبايل) = نقاط', style: const TextStyle(fontSize: 15))),
-                              FilledButton.tonal(onPressed: () => _startFocus(ch), child: const Text('ابدأ')),
-                            ]))),
+              StudyTimer(minutes: _focusMinutes(ch), finish: _finishFocus),
+              Card(child: ListTile(
+                leading: const Icon(Icons.water_drop_outlined),
+                title: const Text('مستكشف الصحة'),
+                subtitle: const Text('سجّل عاداتك الصحية النهاردة'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HealthPage(childId: ch['id'], childTheme: tk))),
+              )),
               const Padding(padding: EdgeInsets.all(8), child: Text('صلاة اليوم (٥ نقاط لكل صلاة)', style: TextStyle(fontWeight: FontWeight.bold))),
               Wrap(spacing: 8, children: [
                 for (final p in prayers.entries)

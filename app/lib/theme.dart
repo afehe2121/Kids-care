@@ -28,6 +28,7 @@ ThemeData themeFor(String id) {
   final cs = ColorScheme.fromSeed(seedColor: t.seed);
   return ThemeData(
     colorScheme: cs,
+    fontFamily: 'NotoSansArabic',
     useMaterial3: true,
     scaffoldBackgroundColor: t.soft,
     appBarTheme: AppBarTheme(backgroundColor: t.c1, foregroundColor: Colors.white, elevation: 0, centerTitle: true),
