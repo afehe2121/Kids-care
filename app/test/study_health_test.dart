@@ -42,6 +42,38 @@ void main() {
     expect(runs, 0);
   });
 
+  testWidgets('guided steps award one focus session only after the final timer',
+      (tester) async {
+    final credits = <int>[];
+    var now = DateTime(2026, 12, 10, 13);
+    await tester.pumpWidget(arabic(Scaffold(
+        body: StudyTimer(
+      minutes: 10,
+      now: () => now,
+      finish: (minutes) async {
+        credits.add(minutes);
+        return 'اتسجّلت';
+      },
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('خطوات المذاكرة'));
+    await tester.pump();
+    final steps = studySteps(10);
+    for (var i = 0; i < steps.length; i++) {
+      now = now.add(Duration(minutes: steps[i].minutes));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      if (i < steps.length - 1) {
+        expect(credits, isEmpty);
+        await tester.tap(find.text('الخطوة التالية'));
+        await tester.pump();
+      }
+    }
+    await tester.pumpAndSettle();
+    expect(credits, [10]);
+    expect(find.text('اتسجّلت'), findsOneWidget);
+  });
+
   testWidgets('child saves a habit and parent sees a read-only log',
       (tester) async {
     final today = habitDay(DateTime.now());

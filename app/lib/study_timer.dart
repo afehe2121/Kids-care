@@ -25,7 +25,12 @@ List<StudyStep> studySteps(int focusMinutes) {
 class StudyTimer extends StatefulWidget {
   final int minutes;
   final Future<String> Function(int) finish;
-  const StudyTimer({super.key, required this.minutes, required this.finish});
+  final DateTime Function() now;
+  const StudyTimer(
+      {super.key,
+      required this.minutes,
+      required this.finish,
+      this.now = DateTime.now});
 
   @override
   State<StudyTimer> createState() => _StudyTimerState();
@@ -74,7 +79,7 @@ class _StudyTimerState extends State<StudyTimer>
   void _runStep() {
     _timer?.cancel();
     final seconds = _steps[_step].minutes * 60;
-    _endsAt = DateTime.now().add(Duration(seconds: seconds));
+    _endsAt = widget.now().add(Duration(seconds: seconds));
     setState(() => _left = seconds);
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
   }
@@ -82,7 +87,7 @@ class _StudyTimerState extends State<StudyTimer>
   void _tick() {
     final end = _endsAt;
     if (end == null || !mounted) return;
-    final left = (end.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+    final left = (end.difference(widget.now()).inMilliseconds / 1000).ceil();
     if (left > 0) {
       if (_left != left) setState(() => _left = left);
       return;

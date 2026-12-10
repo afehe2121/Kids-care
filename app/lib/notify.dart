@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:adhan/adhan.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -39,8 +40,8 @@ Future<bool> _init() async {
 NotificationDetails _d(String ch, String name) => NotificationDetails(
     android: AndroidNotificationDetails(ch, name, importance: Importance.high, priority: Priority.high));
 
-Future<void> _at(int id, DateTime when, String title, String body, String ch, String chName) async {
-  if (!when.isAfter(DateTime.now().add(const Duration(seconds: 5)))) return;
+Future<bool> _at(int id, DateTime when, String title, String body, String ch, String chName) async {
+  if (!when.isAfter(DateTime.now().add(const Duration(seconds: 5)))) return true;
   try {
     await _np.zonedSchedule(id, title, body, tz.TZDateTime.from(when, tz.UTC), _d(ch, chName),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle, uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime);
@@ -50,31 +51,66 @@ Future<void> _at(int id, DateTime when, String title, String body, String ch, St
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime);
     } catch (e2) {
       debugPrint('schedule failed: $e2');
+      return false;
     }
   }
+  return true;
 }
 
-/// Reschedules prayer reminders (next 3 days) and today's timed tasks. Safe to call often.
-Future<void> scheduleAll({required String city, required List tasks}) async {
+const _firstManagedReminderId = 1000;
+Future<void> _scheduleQueue = Future.value();
+String? _lastReminderPlan;
+
+/// Refresh only app-managed reminders, leaving immediate and test alerts alone.
+Future<void> scheduleAll({required String city, required List tasks}) {
+  final next = _scheduleQueue.then((_) => _syncReminders(city, tasks));
+  _scheduleQueue = next.catchError((Object error) {
+    debugPrint('reminder refresh failed: $error');
+  });
+  return _scheduleQueue;
+}
+
+Future<void> _syncReminders(String city, List tasks) async {
   if (!await _init()) return;
-  await _np.cancelAll();
+  final now = DateTime.now();
+  final reminders = [
+    for (final task in tasks)
+      if (task['status'] == 'todo' && task['starts_at'] is String)
+        (task['starts_at'] as String, task['title'] as String),
+  ];
+  final android = _np.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  final exact = await android?.canScheduleExactNotifications();
+  final enabled = await android?.areNotificationsEnabled();
+  if (enabled != true) { _lastReminderPlan = null; return; }
+  final key = jsonEncode([city, now.year, now.month, now.day, now.timeZoneOffset.inMinutes, exact, for (final (startsAt, title) in reminders) [startsAt, title]]);
+  if (_lastReminderPlan == key) return;
+  _lastReminderPlan = null;
+  final pending = await _np.pendingNotificationRequests();
+  for (final notification in pending) {
+    // IDs below 1000 are reserved for the diagnostics. Never call cancelAll.
+    if (notification.id >= _firstManagedReminderId) await _np.cancel(notification.id);
+  }
+  var complete = true;
   final c = cities[city] ?? cities['jeddah']!;
   final params = city == 'cairo' ? CalculationMethod.egyptian.getParameters() : CalculationMethod.umm_al_qura.getParameters();
-  final now = DateTime.now();
   for (var d = 0; d < 3; d++) {
     final day = DateTime(now.year, now.month, now.day + d);
     final pt = PrayerTimes(Coordinates(c[1] as double, c[2] as double), DateComponents(day.year, day.month, day.day), params);
     final m = {'fajr': pt.fajr, 'dhuhr': pt.dhuhr, 'asr': pt.asr, 'maghrib': pt.maghrib, 'isha': pt.isha};
     var i = 0;
     for (final e in m.entries) {
-      await _at(1000 + d * 10 + i++, e.value, 'حان وقت صلاة ${_names[e.key]}', 'قوم صلي وسجّلها في التطبيق', 'prayer', 'مواعيد الصلاة');
+      final scheduled = await _at(_firstManagedReminderId + d * 10 + i++, e.value, 'حان وقت صلاة ${_names[e.key]}', 'قوم صلي وسجّلها في التطبيق', 'prayer', 'مواعيد الصلاة');
+      if (!scheduled) complete = false;
     }
   }
   var n = 0;
-  for (final t in tasks) {
-    if (t['status'] == 'done' || t['starts_at'] == null) continue;
-    await _at(2000 + n++, DateTime.parse(t['starts_at']).toLocal(), 'حان وقت: ${t['title']}', 'افتح التطبيق وابدأ المهمة', 'tasks', 'المهام');
+  for (final (startsAt, title) in reminders) {
+    final parsed = DateTime.tryParse(startsAt);
+    if (parsed == null) continue;
+    final scheduled = await _at(2000 + n++, parsed.toLocal(), 'حان وقت: $title', 'افتح التطبيق وابدأ المهمة', 'tasks', 'المهام');
+    if (!scheduled) complete = false;
   }
+  if (complete) _lastReminderPlan = key;
 }
 
 /// Step-by-step notification self-test. Returns a plain-Arabic report of every step, including errors.
